@@ -1,0 +1,14 @@
+# settings of this computer: may hold an API key in plain text, never publish
+board_settings.json
+cloud_test_settings.json
+comfy.log
+__pycache__/
+
+# tools and notes of the people working on the board, with paths of their own machines
+.claude/
+
+# belongs to the private cloud repository: a test board that draws on a rented graphics card
+cloud_test.py
+
+# only sends a board server started before the clean-up of 2026-12-03 from /v2 to / ; delete it once that server is restarted
+board2.html

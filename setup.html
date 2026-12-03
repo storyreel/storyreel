@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Storyboard board: setup</title>
+<style>
+  :root { color-scheme: dark; --bg: #14171c; --panel: #1d2128; --line: #323844; --text: #e4e8ee; --dim: #98a2b3; --acc: #f0b95a; --ok: #36c26b; --bad: #ff8f7a; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 "Segoe UI", system-ui, sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 28px 16px; display: grid; gap: 12px; }
+  h1 { font-size: 22px; margin: 0 0 4px; } p { margin: 0; color: var(--dim); }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; display: grid; gap: 8px; }
+  h2 { font-size: 15px; margin: 0; display: flex; gap: 10px; align-items: center; }
+  .dot { width: 12px; height: 12px; border-radius: 50%; background: #5b6474; flex: none; }
+  .ok .dot { background: var(--ok); } .bad .dot { background: var(--bad); }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  input[type=text] { flex: 1 1 320px; }
+  section.off { opacity: 0.45; }
+  button, input[type=text], input[type=password], a.btn { background: #262b34; color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 6px 12px; font: inherit; text-decoration: none; }
+  button { cursor: pointer; } button:hover, a.btn:hover { border-color: var(--dim); }
+  .go { background: var(--acc); color: #1a1408; border-color: var(--acc); font-weight: 600; }
+  ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+  li { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  li code { color: var(--text); } a { color: #8fbaf5; }
+  code { background: #262b34; padding: 1px 5px; border-radius: 4px; }
+</style>
+</head>
+<body>
+<main>
+  <div><h1>Setup</h1><p>The board draws and times without anything else. To have drawings completed, it needs ComfyUI running on this computer with three model files. Nothing here leaves your machine.</p></div>
+
+  <section>
+    <h2>Which engine completes the drawings?</h2>
+    <div class="row">
+      <label><input type="radio" name="eng" value="comfy"> Local ComfyUI: free, private, needs a graphics card</label>
+      <label><input type="radio" name="eng" value="fal"> API key (fal.ai): no graphics card, costs per drawing</label>
+    </div>
+  </section>
+
+  <section id="sapi">
+    <h2><span class="dot"></span>API key</h2>
+    <p>Create a key in your <a href="https://fal.ai/dashboard/keys" target="_blank" rel="noopener">fal.ai dashboard</a> and paste it here. It is stored in <code>board_settings.json</code> on this computer and only this board's server uses it. With this engine your drawings and panel text are sent to fal.ai, and each completed drawing is billed to your account there (listed at $0.01 per megapixel on 2026-11-30). This engine has not been run with a real key yet.</p>
+    <div class="row"><input id="key" type="password" placeholder="paste your key" autocomplete="off" style="flex:1 1 320px"><button id="savekey">Save key</button><button id="forget">Forget key</button></div>
+    <div class="row"><button id="test">Test (makes one small drawing, billed)</button><span id="mapi" style="color:var(--dim)"></span></div>
+  </section>
+
+  <section id="s1">
+    <h2><span class="dot"></span>1 · ComfyUI folder</h2>
+    <p>The folder of the portable ComfyUI, the one that contains <code>python_embeded</code> and <code>ComfyUI</code>. Only needed for the Start button and to check the models while ComfyUI is off.</p>
+    <p>No ComfyUI yet? Get the portable Windows version from the official site: <a href="https://docs.comfy.org/installation/comfyui_portable_windows" target="_blank" rel="noopener">install guide</a> · <a href="https://github.com/comfyanonymous/ComfyUI/releases/latest" target="_blank" rel="noopener">download page</a>. Unpack it anywhere and enter that folder here. It needs an NVIDIA graphics card. It was built and tested on one with 16 GB of graphics memory; smaller cards are untested.</p>
+    <div class="row"><input id="dir" type="text" placeholder="C:\...\ComfyUI_windows_portable"><button id="save">Save</button></div>
+    <p id="m1"></p>
+  </section>
+
+  <section id="s2">
+    <h2><span class="dot"></span>2 · ComfyUI running</h2>
+    <p id="m2"></p>
+    <div class="row"><button id="start">Start ComfyUI</button></div>
+  </section>
+
+  <section id="s3">
+    <h2><span class="dot"></span>3 · Model files</h2>
+    <p>Each feature needs its own files; install only what you want to use. Completing drawings is about 12 GB, describing a drawing another 5 GB, music 9 GB, and music in high quality (a larger model, better sound, slower) another 19 GB. Download a missing file from its official link and put it in the folder shown, then restart ComfyUI.</p>
+    <ul id="models"></ul>
+  </section>
+
+  <div class="row"><a class="btn go" href="/">Open the board</a><span id="ready" style="color:var(--dim)"></span></div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+let typed = false, starting = 0;
+$("dir").oninput = () => typed = true;
+function mark(id, state) { $(id).className = state === true ? "ok" : state === false ? "bad" : ""; }
+function show(s) {
+  if (!typed) $("dir").value = s.comfy_dir;
+  mark("s1", s.comfy_dir ? s.folder_ok : null);
+  $("m1").textContent = !s.comfy_dir ? "No folder set." : s.folder_ok ? "Found ComfyUI in this folder." : "This folder does not look like a portable ComfyUI.";
+  mark("s2", s.running);
+  $("m2").textContent = s.running ? "Running on this computer" + (s.gpu ? " · " + s.gpu : "") + "." : Date.now() - starting < 90000 ? "Starting… this takes up to a minute." : "Not running.";
+  $("start").hidden = s.running; $("start").disabled = !s.folder_ok;
+  const need = s.models.filter(m => !m.optional), all = need.every(m => m.have === true); mark("s3", all ? true : need.some(m => m.have === false) ? false : null);
+  $("models").textContent = ""; let feature = "";
+  for (const m of s.models) {
+    if (m.feature !== feature) { feature = m.feature; const h = document.createElement("li"); h.style.marginTop = "6px"; const b = document.createElement("b"); b.textContent = feature + (m.optional ? " (optional)" : ""); h.append(b); $("models").append(h); }
+    const li = document.createElement("li"); li.className = m.have === true ? "ok" : m.have === false ? "bad" : "";
+    const dot = document.createElement("span"); dot.className = "dot";
+    const name = document.createElement("code"); name.textContent = "models\\" + m.folder + "\\" + m.name;
+    const st = document.createElement("span"); st.style.color = "var(--dim)"; st.textContent = m.have === true ? "found" : m.have === false ? "missing" : "cannot check yet";
+    li.append(dot, name, st);
+    if (m.have === false && m.url) { const a = document.createElement("a"); a.href = m.url; a.target = "_blank"; a.rel = "noopener"; a.textContent = "official download"; li.append(a); }
+    $("models").append(li);
+  }
+  const api = s.engine === "fal";
+  for (const r of document.getElementsByName("eng")) r.checked = r.value === s.engine;
+  $("sapi").classList.toggle("off", !api); $("sapi").classList.toggle("ok", s.has_key); $("sapi").classList.toggle("bad", api && !s.has_key);
+  for (const id of ["s1", "s2", "s3"]) $(id).classList.toggle("off", api);
+  if (!testing) $("mapi").textContent = s.has_key ? "A key is saved." : "No key saved.";
+  $("ready").textContent = (api ? s.has_key : s.running && all) ? "Everything is ready." : "You can open the board any time; completing drawings waits for the steps above.";
+}
+let testing = false;
+for (const r of document.getElementsByName("eng")) r.onchange = async () => show(await post("/api/setup", { engine: r.value }));
+$("savekey").onclick = async () => { if (!$("key").value.trim()) return; const s = await post("/api/setup", { fal_key: $("key").value, engine: "fal" }); $("key").value = ""; show(s); };
+$("forget").onclick = async () => show(await post("/api/setup", { forget_key: true }));
+$("test").onclick = async () => {
+  testing = true; $("mapi").textContent = "Testing…";
+  const c = document.createElement("canvas"); c.width = 512; c.height = 288; const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, 512, 288);
+  x.strokeStyle = "#111"; x.lineWidth = 3; x.beginPath(); x.moveTo(0, 200); x.lineTo(512, 195); x.moveTo(250, 198); x.lineTo(255, 90); x.stroke();
+  const j = await post("/api/gen", { image: c.toDataURL("image/png"), prompt: "a bare tree on a snowy hill", look: "pencil", size: "fast", steps: 4, seed: 1 });
+  $("mapi").textContent = j.error ? j.error : "Works: one drawing in " + j.seconds + " s.";
+  setTimeout(() => testing = false, 15000);
+};
+async function load() { try { show(await (await fetch("/api/setup")).json()); } catch (e) {} }
+async function post(path, body) { return (await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })).json(); }
+$("save").onclick = async () => { typed = false; show(await post("/api/setup", { comfy_dir: $("dir").value })); };
+$("start").onclick = async () => { const j = await post("/api/start_comfy", {}); if (j.error) $("m2").textContent = j.error; else { starting = Date.now(); load(); } };
+load(); setInterval(load, 2500);
+</script>
+</body>
+</html>

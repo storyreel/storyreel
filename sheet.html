@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Storyboard: contact sheet</title>
+<style>
+  /* The contact sheet: every frame of the film on one page, to print or save as PDF. A shot with frames
+     inside shows each of them; the shot's notes and lanes stand under its first frame. */
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #fff; color: #16181c; font: 12px/1.4 "Segoe UI", system-ui, sans-serif; }
+  header { display: flex; gap: 12px; align-items: center; padding: 14px 18px 0; }
+  h1 { font-size: 18px; margin: 0; flex: 1; }
+  button { font: inherit; padding: 6px 12px; border: 1px solid #8a93a2; border-radius: 6px; background: #f3f5f8; color: inherit; cursor: pointer; }
+  main { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; padding: 14px 18px 24px; }
+  article { break-inside: avoid; }
+  .pic { aspect-ratio: 16 / 9; border: 1px solid #16181c; background: #f3f5f8 center / contain no-repeat; display: grid; place-items: center; color: #5b6474; }
+  h2 { font-size: 13px; margin: 6px 0 2px; display: flex; justify-content: space-between; gap: 8px; }
+  h2 span { font-weight: 400; color: #4b5463; white-space: nowrap; }
+  p { margin: 2px 0; }
+  .notes { color: #4b5463; font-style: italic; white-space: pre-wrap; }
+  .lanes { display: grid; grid-template-columns: 78px 1fr; margin-top: 5px; border: 1px solid #16181c; border-bottom: 0; font-size: 11px; }
+  .lanes b { font-size: 9.5px; line-height: 1.2; padding: 4px 5px; display: flex; align-items: center; background: #e6e9ee; border-bottom: 1px solid #16181c; border-right: 1px solid #16181c; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .lanes span { padding: 3px 6px; min-height: 26px; border-bottom: 1px solid #16181c; white-space: pre-wrap; }
+  #err { padding: 18px; color: #a3261a; }
+  @media print { header button { display: none; } @page { size: A4 landscape; margin: 10mm; } }
+</style>
+</head>
+<body>
+<header><h1 id="title">Storyboard</h1><button onclick="print()">Print or save as PDF</button></header>
+<main id="grid"></main>
+<p id="err" hidden></p>
+<script>
+(async () => {
+  const el = (t, c) => { const e = document.createElement(t); if (c) e.className = c; return e; }, num = v => String(+v.toFixed(2));
+  let j; try { j = await (await fetch("/api/v2/board")).json(); } catch (e) { j = {}; }
+  if (!j.board) { const p = document.getElementById("err"); p.hidden = false; p.textContent = j.error || "The board's server did not answer."; return; }
+  const b = j.board, files = j.files, fps = b.fps || 25, rows = b.rows.filter(r => r.on !== false);
+  const best = f => { for (let k = rows.length - 1; k >= 0; k--) { const id = f.cards[rows[k].key]; if (id && files[id]) return files[id].url; } return null; };   // what the movie shows: the most finished row
+  const total = b.shots.reduce((a, s) => a + s.dur, 0); let a = 0, count = 0;
+  for (const s of b.shots) {
+    const frames = s.beats && s.beats.length > 1 ? s.beats : [s];
+    frames.forEach((f, k) => {
+      const art = el("article"), pic = el("div", "pic"), h = el("h2"), time = el("span"), url = best(f) || best(s), text = f !== s ? f.text : s.text;
+      if (url) pic.style.backgroundImage = 'url("' + url + '")'; else pic.textContent = "no drawing yet";
+      h.textContent = s.name + (f !== s ? " " + f.name : "");
+      time.textContent = num(a) + " – " + num(a + f.dur) + " s  (" + num(f.dur) + " s, " + Math.round(f.dur * fps) + " frames)"; h.append(time); art.append(pic, h);
+      if (f !== s && k === 0 && s.text) { const p = el("p"); p.textContent = s.text; art.append(p); }   // the shot as a whole, before its first frame's own sentence
+      if (text) { const p = el("p"); p.textContent = text; art.append(p); }
+      if (k === 0) {                          // what belongs to the whole shot stands under its first frame
+        if (s.notes) { const p = el("p", "notes"); p.textContent = s.notes; art.append(p); }
+        if ((b.lanes || []).length) {         // every lane for every shot: an empty cell is to be filled in by hand
+          const g = el("div", "lanes");
+          for (const ln of b.lanes) { const lab = el("b"), tx = el("span"); lab.textContent = ln.name; tx.textContent = (s.lanes || {})[ln.key] || ""; g.append(lab, tx); }
+          art.append(g);
+        }
+      }
+      document.getElementById("grid").append(art); a += f.dur; count++;
+    });
+  }
+  document.getElementById("title").textContent = (j.project || "Storyboard") + " · " + b.shots.length + " shots" + (count > b.shots.length ? " (" + count + " frames)" : "") + " · " + num(total) + " s · " + fps + " frames per second";
+  document.title = (j.project || "Storyboard") + ": contact sheet";
+})();
+</script>
+</body>
+</html>
