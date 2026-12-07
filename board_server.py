@@ -8,15 +8,20 @@ A tiny local server (this machine only). It serves the pages (board.html at /, s
 Klein 4B edit, no custom nodes). The browser never talks to ComfyUI itself, so ComfyUI needs no CORS switch.
 
 A project is any folder. What the board keeps in it:
-    storyboard/v2/board.json         the film: shots, rows, sheets on the wall, the bin, script and music settings
-    storyboard/v2/cards/<id>.png     one picture per sheet (a sketch, a completed drawing, a colour frame)
-    storyboard/v2/export/            the video, the After Effects script
-    music/                           the film's track, and music/parts/ for music made in parts
+    storyboard/board.json         the film: shots, rows, sheets on the wall, the bin, script and music settings
+    storyboard/cards/<id>.png     one picture per sheet (a sketch, a completed drawing, a colour frame)
+    storyboard/export/            the video, the After Effects script, the audio plan
+    music/                           the film's track, and music/parts/ for music made in parts (a take removed on the
+                                     Music page goes into music/parts/removed/)
+    shots/<shot id>/<row>/           what a render row shows: pictures or videos another program made. The board makes
+                                     these folders and reads them; it never writes, moves or deletes a file in them
 
-A project made with the first version of the board (storyboard/board.json, storyboard/scribbles/ ...) is copied into
-storyboard/v2/ the first time it is opened; its old files are read once and never changed. See v2_import.
+A project made with the first version of the board (storyboard/board.json, storyboard/scribbles/ ...) is brought over the first time it is opened: its board.json is set aside as storyboard/board_first_version.json, its
+pictures are copied into storyboard/cards/, and its other old files are read once and never changed. See v2_import.
+A board made in between, in storyboard/v2/, is moved up into storyboard/ when it is first read (see move_v2_up).
 """
 import base64
+import hashlib
 import json
 import os
 import re
@@ -30,7 +35,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 HERE = os.path.dirname(os.path.abspath(__file__))
 # The app and the film are separate. A project is any folder; the board keeps its data in two folders inside it:
 # storyboard/ and music/. ROOT is the open project, None until one is chosen; use_project() switches it.
-# Settings (ComfyUI folder, engine, recent projects) stay next to the app.
+# Settings (ComfyUI folder, recent projects) stay next to the app.
 ROOT = None
 COMFY = "http://127.0.0.1:8188"
 SETTINGS = os.path.join(HERE, "board_settings.json")  # {"comfy_dir": folder of the portable ComfyUI}, set on the /setup page
@@ -71,15 +76,16 @@ def use_project(path):
     PARTS = os.path.join(ROOT, "music", "parts")
     # where the first version of the board kept a film; only read, to bring such a project over (v2_import)
     SAVE = os.path.join(ROOT, "storyboard", "scribbles")
-    BOARD = os.path.join(ROOT, "storyboard", "board.json")
+    BOARD = os.path.join(ROOT, "storyboard", "board_first_version.json")   # the first version's board.json, once set aside
     COLOUR = os.path.join(ROOT, "storyboard", "colour")
 
 
 PORT = 8190
-SERVED = ("storyboard", "music")  # the only project folders the page may read
+SERVED = ("storyboard", "music", "shots")  # the only project folders the page may read
 TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp",
          ".mp4": "video/mp4", ".webm": "video/webm", ".wav": "audio/wav", ".mp3": "audio/mpeg"}
 VIDEO = (".mp4", ".webm")
+SHOWN = (".png", ".jpg", ".jpeg", ".webp") + VIDEO   # what a render row can show
 ID = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
 SIZES = {"fast": (512, 288), "normal": (768, 432), "fine": (1024, 576)}
 LOOKS = {
@@ -101,6 +107,7 @@ ONTOP = ("Add to this black %s: %s. The blue lines mark where each new thing goe
          "No blue, no text, no frame.")
 MEDIUM = {"pencil": "pencil line drawing", "ink": "ink line drawing", "tone": "pencil drawing with grey marker tones"}
 LOCK = threading.Lock()
+WAIT = 180                                   # seconds a picture may take, its time in ComfyUI's queue included (storyreel.py waits longer)
 # The open project is not switched while a request is still at work on it: what that request writes would land in the
 # folder of the other film. Requests count themselves in and out (AtWork); open_project() waits until none is left.
 GATE, AT_WORK = threading.Condition(), [0]
@@ -119,21 +126,32 @@ class AtWork:
 
 # a new project: one shot of two bars (120 bpm, 4/4, so a bar is 2 s)
 DEFAULT = {"music": "", "bpm": 120, "beats_per_bar": 4, "shots": [{"id": "shot1", "name": "Shot 1", "dur": 4, "prompt": ""}]}
+MUSIC_ROWS = 5                           # the most music rows on the Music page; they play together
 
 
 # ---------- small things the board needs ----------
 def parts_of(b):
-    """The music parts of a board, checked: the film's music is made in pieces that are cut together on bar lines.
-    at: the shot a part starts with; pick: the chosen variation, a file in music/parts/."""
+    """The music parts of a board, checked: the film's music is made in pieces, each a clip on one of the Music page's
+    rows. at: the shot its clip starts in; pick: the chosen take, a file in music/parts/; t and len: where its clip
+    starts in the film and how long it is (s); row: its music row (0 is the first); off: where in its take the clip
+    begins (s). A part from before the music rows has no t, len, row or off: the page lays it out from at."""
     parts = []
     for q in b.get("parts", []) if isinstance(b.get("parts"), list) else []:
         pid = str(q.get("id", ""))
         if ID.match(pid) and len(parts) < 12:
             pick = str(q.get("pick", ""))
-            parts.append({"id": pid, "name": str(q.get("name", ""))[:40], "at": str(q.get("at", ""))[:60], "text": str(q.get("text", ""))[:1000],
-                          "key": str(q.get("key", ""))[:20], "from": q.get("from") if q.get("from") in ("full", "end") else "start",
-                          "vol": max(0.1, min(1.0, float(q.get("vol", 1)))),
-                          "pick": pick if pick.startswith("music/parts/") and ".." not in pick else ""})
+            p = {"id": pid, "name": str(q.get("name", ""))[:40], "at": str(q.get("at", ""))[:60], "text": str(q.get("text", ""))[:1000],
+                 "key": str(q.get("key", ""))[:20], "from": q.get("from") if q.get("from") in ("full", "end") else "start",
+                 "vol": max(0.1, min(1.0, float(q.get("vol", 1)))),
+                 "pick": pick if pick.startswith("music/parts/") and ".." not in pick else ""}
+            for k in ("t", "len", "off"):
+                v = q.get(k)
+                if isinstance(v, (int, float)) and not isinstance(v, bool) and 0 <= v < 86400:
+                    p[k] = round(float(v), 4)
+            r = q.get("row")
+            if isinstance(r, int) and not isinstance(r, bool) and 0 <= r < MUSIC_ROWS:
+                p["row"] = r
+            parts.append(p)
     return parts
 
 
@@ -207,8 +225,7 @@ def upload(png, name="board_scribble.png"):
 
 # ---------- setup ----------
 def settings():
-    """engine: "comfy" (local ComfyUI) or "fal" (hosted API, needs fal_key). The key never leaves this file and this server."""
-    s = {"comfy_dir": "", "engine": "comfy", "fal_key": "", "project": ""}
+    s = {"comfy_dir": "", "project": ""}
     recent = []
     try:
         with open(SETTINGS, encoding="utf-8") as f:
@@ -218,41 +235,12 @@ def settings():
     except (OSError, ValueError, AttributeError):
         pass
     s["recent"] = recent                     # project folders opened before, newest first
-    if s["engine"] not in ("comfy", "fal"):
-        s["engine"] = "comfy"
     return s
 
 
 def write_settings(s):
     with open(SETTINGS, "w", encoding="utf-8") as f:
         json.dump(s, f, indent=1)
-
-
-# Hosted engine: the same model (FLUX.2 klein 4B edit) at fal.ai. Written from fal's API page and llms.txt as read on
-# 2026-11-30 and NOT yet run with a real key: POST, "Authorization: Key ...", image_urls takes a data URI,
-# num_inference_steps 4 to 8, sync_mode returns the picture as a data URI and stores nothing at fal.
-FAL = "https://fal.run/fal-ai/flux-2/klein/4b/edit"
-
-
-def fal(png, prompt, seed, steps, w, h, key):
-    body = {"prompt": prompt, "image_urls": ["data:image/png;base64," + base64.b64encode(png).decode("ascii")],
-            "image_size": {"width": w, "height": h}, "num_inference_steps": max(4, min(8, steps)), "seed": seed,
-            "num_images": 1, "output_format": "png", "sync_mode": True}
-    req = urllib.request.Request(FAL, data=json.dumps(body).encode("utf-8"),
-                                 headers={"Authorization": "Key " + key, "Content-Type": "application/json"})
-    try:
-        out = json.loads(urllib.request.urlopen(req, timeout=120).read())
-        url = out["images"][0]["url"]
-        if url.startswith("data:"):
-            return base64.b64decode(url.split(",", 1)[1]), None
-        return urllib.request.urlopen(url, timeout=60).read(), None
-    except urllib.error.HTTPError as e:
-        hint = "the API key was not accepted" if e.code in (401, 403) else "the service answered with an error"
-        return None, "fal.ai: %s (HTTP %d). %s" % (hint, e.code, e.read().decode("utf-8", "replace")[:300])
-    except urllib.error.URLError as e:
-        return None, "Could not reach fal.ai: %s" % e.reason
-    except (KeyError, IndexError, ValueError) as e:
-        return None, "fal.ai answered in an unexpected form (%s)." % type(e).__name__
 
 
 def comfy_files(d):
@@ -262,9 +250,7 @@ def comfy_files(d):
 def setup_state():
     d = settings()["comfy_dir"]
     folder_ok = bool(d) and all(os.path.isfile(p) for p in comfy_files(d))
-    st = settings()
-    out = {"comfy_dir": d, "folder_ok": folder_ok, "running": False, "gpu": "", "models": [],
-           "engine": st["engine"], "has_key": bool(st["fal_key"])}  # the key itself is never sent to the page
+    out = {"comfy_dir": d, "folder_ok": folder_ok, "running": False, "gpu": "", "models": []}
     try:
         dev = json.loads(comfy("/system_stats", timeout=3)).get("devices", [{}])[0]
         out["running"] = True
@@ -341,8 +327,7 @@ def stop_comfy():
 
 
 def board_status():
-    st = settings()
-    out = {"engine": st["engine"], "running": False, "comfy": False, "used": None, "total": None, "held": None}
+    out = {"running": False, "comfy": False, "used": None, "total": None, "held": None}
     try:
         dev = json.loads(comfy("/system_stats", timeout=3)).get("devices", [{}])[0]
         out["running"] = True
@@ -354,7 +339,7 @@ def board_status():
         out["used"], out["total"] = int(u) * 2 ** 20, int(t) * 2 ** 20
     except Exception:
         pass
-    out["comfy"] = bool(st["fal_key"]) if st["engine"] == "fal" else out["running"]
+    out["comfy"] = out["running"]
     return out
 
 
@@ -396,17 +381,6 @@ def blend_prompt(look, note):
 
 
 def render(body, prompt, steps, w, h):
-    st = settings()
-    if st["engine"] == "fal":
-        if not st["fal_key"]:
-            return {"error": "No API key set. Open Setup."}
-        if body.get("figure"):
-            return {"error": "Drawing a figure at a marked place needs the local ComfyUI engine."}
-        t0 = time.time()
-        png, err = fal(png_of(body["image"]), prompt, int(body.get("seed", 1)), steps, w, h, st["fal_key"])
-        if err:
-            return {"error": err}
-        return {"image": "data:image/png;base64," + base64.b64encode(png).decode("ascii"), "seconds": round(time.time() - t0, 2)}
     with LOCK:  # one drawing at a time: the input file is shared
         t0 = time.time()
         name = upload(png_of(body["image"]))
@@ -419,8 +393,8 @@ def render(body, prompt, steps, w, h):
             hist = json.loads(comfy("/history/" + pid))
             if pid in hist:
                 break
-            if time.time() - t0 > 180:
-                return {"error": "ComfyUI did not finish within 3 minutes"}
+            if time.time() - t0 > WAIT:
+                return {"error": "ComfyUI did not finish within %d minutes" % (WAIT // 60)}
             time.sleep(0.04)
         entry = hist[pid]
         if entry.get("status", {}).get("status_str") == "error":
@@ -437,8 +411,6 @@ def describe(body):
 
 def look_at(body, ask, max_length):
     """The picture-describing model looks at body["image"] and answers `ask` in words: {"text", "seconds"} or {"error"}."""
-    if settings()["engine"] != "comfy":
-        return {"error": "Describing a drawing needs the local ComfyUI engine."}
     try:
         if VL[1] not in json.loads(comfy("/models/" + VL[0], timeout=5)):
             return {"error": "The model for describing drawings is not installed. See Setup."}
@@ -462,8 +434,8 @@ def look_at(body, ask, max_length):
             hist = json.loads(comfy("/history/" + pid))
             if pid in hist:
                 break
-            if time.time() - t0 > 180:
-                return {"error": "ComfyUI did not finish within 3 minutes"}
+            if time.time() - t0 > WAIT:
+                return {"error": "ComfyUI did not finish within %d minutes" % (WAIT // 60)}
             time.sleep(0.1)
         try:
             text = hist[pid]["outputs"]["4"]["text"][0]
@@ -481,11 +453,16 @@ def shot_id(v):
 
 
 # ---------- the board ----------
-# The board keeps its state and its pictures in storyboard/v2/ ("v2": the second form of the board's files; the first
-# form, storyboard/board.json with its picture folders, is only read, see v2_import).
-# Its idea: a card is one picture (storyboard/v2/cards/<id>.png). A shot holds at most one card per row (the drawing
-# row, then colour rows); every other card lies loose on the wall or in the bin.
+# The board keeps its state and its pictures in storyboard/ (board.json, cards/, export/). A board.json of the first
+# version is set aside as board_first_version.json, and a board made in between (storyboard/v2/) moves up (v2_read).
+# Its idea: a card is one picture (storyboard/cards/<id>.png). A shot holds at most one card per row (the drawing
+# row, then colour rows); every other card lies loose on the wall or in the bin. A render row holds no cards: it shows
+# what another program wrote into the shots' folders (see "render rows").
 V2LOCK = threading.Lock()
+# A film can be changed without the board too: the storyreel commands (storyreel.py) write board.json themselves. A page
+# that still shows the film as it was must not write over that. So the server remembers what board.json held when it last
+# read or wrote it, and does not write a page's board once the file holds something else (see changed_outside).
+SEEN = {}                                    # board.json path -> hash of what it held when this server last read or wrote it
 SRC = re.compile(r"^[A-Za-z0-9_-]{1,40}@\d{1,24}$")   # "<card id>@<state of its file>": what a colour frame was made from
 FPS = (24, 25, 30)                           # the frame rates a storyboard can have
 V2_LOOKS = {                                 # the looks a colour row can start from
@@ -496,18 +473,35 @@ V2_LOOKS = {                                 # the looks a colour row can start 
 }
 
 
-def v2_dir():
-    return os.path.join(ROOT, "storyboard", "v2")
+def board_dir():
+    return os.path.join(ROOT, "storyboard")
+
+
+def file_hash(path):
+    """What a file holds, as a hash, or None if it is not there."""
+    try:
+        with open(path, "rb") as f:
+            return hashlib.sha1(f.read()).hexdigest()
+    except OSError:
+        return None
+
+
+def changed_outside():
+    """True if board.json was written by something else (a storyreel command) since this server last read or wrote it."""
+    path = os.path.join(board_dir(), "board.json")
+    return path in SEEN and SEEN[path] != file_hash(path)
 
 
 def v2_looks():
-    """Look name -> its sentence: the two above, and those a project of the first version defined. Only read, never written."""
+    """Look name -> its sentence: the two above, and those a project defined, in its board or in the first version's board.json. Only read, never written."""
     out = dict(V2_LOOKS)
-    try:
-        if os.path.exists(BOARD):
-            out.update({str(k)[:60]: str(v)[:600] for k, v in (read_board().get("looks") or {}).items()})
-    except (OSError, ValueError, AttributeError):
-        pass
+    for path in (BOARD, os.path.join(board_dir(), "board.json")):   # the board's own looks last: they win
+        try:
+            if os.path.exists(path):
+                with open(path, encoding="utf-8") as f:
+                    out.update({str(k)[:60]: str(v)[:600] for k, v in (json.load(f).get("looks") or {}).items()})
+        except (OSError, ValueError, AttributeError):
+            pass
     return out
 
 
@@ -650,7 +644,7 @@ def v2_beat(body):
 
 
 def v2_files():
-    out, d = {}, os.path.join(v2_dir(), "cards")
+    out, d = {}, os.path.join(board_dir(), "cards")
     try:
         for n in os.listdir(d):
             if n.lower().endswith(".png") and ID.match(n[:-4]):
@@ -660,14 +654,203 @@ def v2_files():
     return out
 
 
+# ---------- render rows ----------
+# A render row shows what another program made: for each shot the newest picture or video in the project folder
+# shots/<shot id>/<row key>/, for example a grey blockout from a 3D program and later the final render. Later rows count
+# as more finished, so the film plays a render as soon as there is one. The board makes the folders, so there is a
+# place to render into, and it reads them; it never writes, moves or deletes a file in them.
+RESERVED = {"con", "prn", "aux", "nul"} | {"%s%d" % (a, n) for a in ("com", "lpt") for n in range(1, 10)}   # Windows allows no folder of these names
+
+
+def render_dir(sid, key):
+    return os.path.join(ROOT, "shots", sid, key)
+
+
+NUMBERED = re.compile(r"^(.*?)(\d+)$")      # a file name that ends in a number: what stands before it, and the number
+
+
+def runs_of(nums):
+    """Numbers in order as runs with an even step, [first, last, step] each: 0 2 4 6 10 11 -> [0, 6, 2], [10, 11, 1]."""
+    out, i = [], 0
+    while i < len(nums):
+        j, step = i, nums[i + 1] - nums[i] if i + 1 < len(nums) else 1
+        while j + 1 < len(nums) and nums[j + 1] - nums[j] == step:
+            j += 1
+        out.append([nums[i], nums[j], step])
+        i = j + 1
+    return out
+
+
+def sequence_of(name, pics):
+    """A shot rendered picture by picture: name_0000.jpg, name_0001.jpg and so on. For one of these pictures and all the
+    pictures of its folder ((name, time of its last change) each): the numbered pictures that belong together with it,
+    or None. They share what stands before the number and the ending. Kept apart from pictures that only carry a number:
+    a number of fewer than three digits counts only among eight pictures or more, a version (shot_v002.png) never does,
+    and the numbers have to lie close together (two pictures named after their dates do not).
+    -> {"head", "ext", "pad": digits of the number, "nums": the numbers in order, "runs": see runs_of, "v": the newest change}"""
+    stem, ext = os.path.splitext(name)
+    m = NUMBERED.match(stem)
+    if not m or ext.lower() in VIDEO or re.search(r"(?:^|[^A-Za-z])[vV]$", m.group(1)):
+        return None
+    head, mine, found, ok, pad = m.group(1), m.group(2), {}, {}, 0
+    for n, changed in pics:
+        s2, e2 = os.path.splitext(n)
+        m2 = NUMBERED.match(s2) if e2 == ext else None
+        if m2 and m2.group(1) == head:
+            found[m2.group(2)] = changed
+    if mine not in found:
+        return None
+    for pad in (min(len(d) for d in found), len(mine)):   # 0999, 1000 and 10000 belong together, 1 and 01 do not
+        ok = {d: changed for d, changed in found.items() if d == str(int(d)).zfill(pad)}
+        if mine in ok:
+            break
+    nums = sorted(int(d) for d in ok)
+    if len(nums) < (3 if len(mine) >= 3 else 8) or (nums[-1] - nums[0]) / (len(nums) - 1) > 20:
+        return None
+    runs = runs_of(nums)
+    if len(runs) > 400:                      # numbers all over the place: no film
+        return None
+    return {"head": head, "ext": ext, "pad": pad, "nums": nums, "runs": runs, "v": max(ok.values())}
+
+
+def newest_file(folder):
+    """-> (path of the newest picture or video in a folder or None, how many such files, how many files of other kinds,
+    the sequence of numbered pictures the newest one belongs to or None, see sequence_of). With a sequence, the path is
+    the one of its first picture."""
+    best, files, other, pics = None, 0, 0, []
+    try:
+        with os.scandir(folder) as found:
+            for e in found:
+                if not e.is_file() or e.name.startswith(".") or e.name.lower() in ("thumbs.db", "desktop.ini"):
+                    continue
+                ext = os.path.splitext(e.name)[1].lower()
+                if ext not in SHOWN:
+                    other += 1
+                    continue
+                st = e.stat()
+                if not st.st_size:           # just created, nothing written yet
+                    continue
+                files += 1
+                if ext not in VIDEO:
+                    pics.append((e.name, st.st_mtime_ns))
+                if best is None or (st.st_mtime_ns, e.name) > best[:2]:
+                    best = (st.st_mtime_ns, e.name, e.path)
+    except OSError:
+        pass
+    if not best:
+        return None, files, other, None
+    seq = sequence_of(best[1], pics)
+    if seq:
+        return os.path.join(folder, seq["head"] + str(seq["nums"][0]).zfill(seq["pad"]) + seq["ext"]), files, other, seq
+    return best[2], files, other, None
+
+
+def newest(folder):
+    """What a render row shows for one shot: the link of the newest picture or video in the folder, with its name, the
+    number of pictures and videos there ("files") and of files the board cannot show ("other"). None for an empty folder.
+    If the newest file is one of a sequence of numbered pictures, the whole sequence is what shows: kind "seq", the link
+    is the one of its first picture, and "seq" says where its pictures are and which numbers there are, so the page can
+    play them like a clip: picture number n is at  at + head + n (pad digits) + ext ?v=v ."""
+    path, files, other, seq = newest_file(folder)
+    if not path:
+        return {"files": 0, "other": other} if other else None
+    try:
+        out = link(path)
+    except OSError:                          # gone again meanwhile
+        return None
+    out.update(name=os.path.basename(path), files=files, other=other)
+    if seq:
+        at = "/file/" + urllib.parse.quote(os.path.relpath(folder, ROOT).replace("\\", "/")) + "/"
+        out.update(kind="seq", url=out["url"].split("?")[0] + "?v=%d" % seq["v"],
+                   seq={"at": at, "head": seq["head"], "ext": seq["ext"], "pad": seq["pad"], "runs": seq["runs"], "n": len(seq["nums"]), "v": str(seq["v"])})
+    return out
+
+
+def v2_renders(b):
+    """shot id -> row key -> what that render row shows for the shot (see newest). Only what is there."""
+    keys = [r["key"] for r in b.get("rows", []) if r.get("type") == "render"]
+    out = {}
+    for s in b.get("shots", []) if keys else []:
+        got = {k: v for k, v in ((k, newest(render_dir(s["id"], k))) for k in keys) if v}
+        if got:
+            out[s["id"]] = got
+    return out
+
+
+def render_folders():
+    """The names of the folders that lie inside the shots' folders (shots/<shot>/<name>/), the most frequent first: a new
+    render row can take one of them over."""
+    count = {}
+    try:
+        with os.scandir(os.path.join(ROOT, "shots")) as shots:
+            for n, s in enumerate(shots):
+                if n >= 400 or not s.is_dir() or not ID.match(s.name):
+                    continue
+                try:
+                    with os.scandir(s.path) as inner:
+                        for e in inner:
+                            if e.is_dir() and ID.match(e.name) and e.name.lower() not in RESERVED:
+                                count[e.name] = count.get(e.name, 0) + 1
+                except OSError:
+                    pass
+    except OSError:
+        pass
+    return sorted(count, key=lambda n: (-count[n], n.lower()))[:24]
+
+
+def v2_look(body):
+    """The page asks now and then what lies in the render folders of its shots, so a new render shows by itself.
+    With "folders": also the folder names the shots already have."""
+    ids = lambda v: [x for x in (v if isinstance(v, list) else []) if isinstance(x, str) and ID.match(x)]
+    out = {"renders": v2_renders({"rows": [{"key": k, "type": "render"} for k in ids(body.get("rows"))[:12]],
+                                  "shots": [{"id": s} for s in ids(body.get("shots"))[:200]]})}
+    if body.get("folders"):
+        out["folders"] = render_folders()
+    return out
+
+
+def show_folder(path):
+    """The computer's own file manager, opened at a folder."""
+    if os.name == "nt":
+        os.startfile(path)
+    else:
+        import subprocess
+        import sys
+        subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", path], stdin=subprocess.DEVNULL,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def v2_reveal(body):
+    """Opens the folder a shot's render belongs in. Only a folder that a render row of the saved board shows."""
+    sid, key = shot_id(body.get("shot")), shot_id(body.get("row"))
+    try:
+        with open(os.path.join(board_dir(), "board.json"), encoding="utf-8") as f:
+            b = json.load(f)
+    except (OSError, ValueError):
+        return {"error": "The board has not been saved yet."}
+    if not (any(r.get("key") == key and r.get("type") == "render" for r in b.get("rows", []))
+            and any(s.get("id") == sid for s in b.get("shots", []))):
+        return {"error": "The board does not know this folder yet. Try again in a moment."}
+    path = render_dir(sid, key)
+    os.makedirs(path, exist_ok=True)
+    show_folder(path)
+    return {"path": path}
+
+
 def v2_check(b):
     rows, keys = [{"key": "drawing", "name": "Drawing", "type": "drawing", "on": True}], {"drawing"}
+    held = {"drawing"}                        # the rows that hold cards: the drawing row and the colour rows
     for r in b.get("rows", []) if isinstance(b.get("rows"), list) else []:
         key = str(r.get("key", ""))
         if key == "drawing":
             rows[0]["on"] = r.get("on") is not False
+        elif ID.match(key) and key not in keys and r.get("type") == "render" and len(rows) < 12:
+            if key.lower() not in RESERVED:   # its key is the name of its folders: shots/<shot>/<key>/
+                keys.add(key)
+                rows.append({"key": key, "name": str(r.get("name", key))[:40], "type": "render", "on": r.get("on") is not False})
         elif ID.match(key) and key not in keys and r.get("type") == "colour" and len(rows) < 12:
             keys.add(key)
+            held.add(key)
             rows.append({"key": key, "name": str(r.get("name", key))[:40], "type": "colour", "look": str(r.get("look", ""))[:60],
                          "style": " ".join(str(r.get("style", "")).split())[:600], "on": r.get("on") is not False})
     lane_defs = []                            # what every shot is asked about besides its picture; see check_board
@@ -680,7 +863,7 @@ def v2_check(b):
         if not ID.match(str(cid)) or not isinstance(c, dict):
             continue
         row = str(c.get("row", "drawing"))
-        d = {"row": row if row in keys else "drawing", "text": str(c.get("text", ""))[:1500]}
+        d = {"row": row if row in held else "drawing", "text": str(c.get("text", ""))[:1500]}
         if c.get("name"):
             d["name"] = str(c["name"])[:60]
         if c.get("ontop"):                    # a finished drawing: new strokes on it are additions, drawn in blue
@@ -706,7 +889,7 @@ def v2_check(b):
 
     def place(given, frame):                  # a frame's pictures: at most one card per row, and each card in one place only
         for k, cid in given.items() if isinstance(given, dict) else []:
-            if k in keys and isinstance(cid, str) and cid in cards and cid not in used:
+            if k in held and isinstance(cid, str) and cid in cards and cid not in used:
                 frame["cards"][k] = cid
                 used.add(cid)
                 cards[cid]["row"] = k
@@ -773,7 +956,9 @@ def v2_check(b):
     # here: the cast (NAME -> what it stands for, put into a text when it goes to the model) and the looks it defines.
     cast = {str(k): str(v)[:600] for k, v in list(b["cast"].items())[:60] if re.match(r"^[A-Z][A-Z0-9_]{0,59}$", str(k))} if isinstance(b.get("cast"), dict) else {}
     named = {str(k)[:60]: " ".join(str(v).split())[:600] for k, v in list(b["looks"].items())[:40] if str(k).strip()} if isinstance(b.get("looks"), dict) else {}
-    return {"v": 2, "music": music, "bpm": max(20.0, min(300.0, float(b.get("bpm", 120)))),
+    mrows = b.get("music_rows")              # how many music rows the Music page shows, empty ones too (0: as many as its parts use, and one more)
+    mrows = max(1, min(MUSIC_ROWS, mrows)) if isinstance(mrows, int) and not isinstance(mrows, bool) and mrows > 0 else 0
+    return {"v": 2, "music": music, "bpm": max(20.0, min(300.0, float(b.get("bpm", 120)))), "music_rows": mrows,
             "beats_per_bar": max(1, min(12, int(b.get("beats_per_bar", 4)))), "fps": b.get("fps") if b.get("fps") in FPS else 25,   # one frame rate for the whole storyboard
             "rows": rows, "lanes": lane_defs,
             "cast": cast, "looks": named, "parts": parts_of(b), "music_base": base if base.startswith("music/") and ".." not in base else "",
@@ -782,21 +967,28 @@ def v2_check(b):
 
 def v2_write(b):
     b = v2_check(b)
-    path = os.path.join(v2_dir(), "board.json")
-    os.makedirs(v2_dir(), exist_ok=True)
+    path = os.path.join(board_dir(), "board.json")
+    os.makedirs(board_dir(), exist_ok=True)
     with open(path + ".tmp", "w", encoding="utf-8") as f:
         json.dump(b, f, indent=1, ensure_ascii=False)
     os.replace(path + ".tmp", path)
+    SEEN[path] = file_hash(path)
+    for r in b["rows"]:                       # the folders a render row shows, so that every shot has a place to render into
+        for s in b["shots"] if r["type"] == "render" else []:
+            try:
+                os.makedirs(render_dir(s["id"], r["key"]), exist_ok=True)
+            except OSError:
+                pass
     return b
 
 
 def v2_import():
     """The first board of a project. A new project starts as one empty shot. A project made with the first version of
-    the board (storyboard/board.json) has its shots, drawings, colour frames and wall cards copied into storyboard/v2/;
-    its old files stay as they are."""
+    the board (storyboard/board.json) has its shots, drawings, colour frames and wall cards copied into storyboard/ (board.json, cards/). The first version's board.json is set aside as
+    board_first_version.json (see v2_read); its other old files stay as they are."""
     import shutil
     old = read_board() if os.path.exists(BOARD) else DEFAULT
-    cdir = os.path.join(v2_dir(), "cards")
+    cdir = os.path.join(board_dir(), "cards")
     os.makedirs(cdir, exist_ok=True)
     cards, wall, shots, count, loose = {}, [], [], [0], {}
 
@@ -847,21 +1039,63 @@ def v2_import():
                      "parts": old.get("parts", []), "music_base": old.get("music_base", ""), "shots": shots, "cards": cards, "wall": wall})
 
 
+def first_version_file(path):
+    """True if a board.json is one of the first version: valid JSON without the "v": 2 of this version (v2_check).
+    A file that is not JSON at all is left alone, as it always was."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            b = json.load(f)
+    except ValueError:
+        return False
+    return not (isinstance(b, dict) and b.get("v") == 2)
+
+
+def set_aside(path):
+    """Moves a first-version board.json out of the way, to BOARD, where the import reads it. Never over a file already there."""
+    if os.path.exists(BOARD):
+        raise OSError("storyboard/board_first_version.json is there already: move one of the two files away first")
+    os.replace(path, BOARD)
+
+
+def move_v2_up():
+    """A board made in between kept its files in storyboard/v2/: they move up into storyboard/ (moved, nothing deleted).
+    The folder goes when it is empty."""
+    old = os.path.join(ROOT, "storyboard", "v2")
+    if not os.path.isfile(os.path.join(old, "board.json")):
+        return
+    path = os.path.join(board_dir(), "board.json")
+    if os.path.isfile(path) and first_version_file(path):
+        set_aside(path)
+    for name in ("board.json", "cards", "export"):
+        src_, dst = os.path.join(old, name), os.path.join(board_dir(), name)
+        if os.path.exists(src_) and not os.path.exists(dst):
+            os.replace(src_, dst)
+    try:
+        os.rmdir(old)
+    except OSError:
+        pass
+
+
 def v2_read():
     """-> (board, True if it was just brought over from a project of the first version)"""
-    path = os.path.join(v2_dir(), "board.json")
+    path = os.path.join(board_dir(), "board.json")
     with V2LOCK:
+        move_v2_up()
+        if os.path.isfile(path) and first_version_file(path):
+            set_aside(path)                   # read once, just below, by the import
         if not os.path.exists(path):
             old = os.path.exists(BOARD)
             return v2_fill(v2_import()), old
-        with open(path, encoding="utf-8") as f:
-            return v2_fill(json.load(f)), False
+        with open(path, "rb") as f:
+            raw = f.read()
+        SEEN[path] = hashlib.sha1(raw).hexdigest()
+        return v2_fill(json.loads(raw.decode("utf-8"))), False
 
 
 def v2_card(body):
     """Writes one card's picture."""
     cid = shot_id(body.get("id"))
-    d = os.path.join(v2_dir(), "cards")
+    d = os.path.join(board_dir(), "cards")
     os.makedirs(d, exist_ok=True)
     path = os.path.join(d, cid + ".png")
     with open(path + ".tmp", "wb") as f:
@@ -872,24 +1106,36 @@ def v2_card(body):
 
 def v2_frames(b):
     """The film as the frames it plays, in order: every shot, or the beats of a shot that has some. Each with its start and
-    end in seconds and the picture the movie shows for it: the most finished row that is switched on."""
-    rows = [r["key"] for r in b.get("rows", []) if r.get("on") is not False]
-    cdir, out, t = os.path.join(v2_dir(), "cards"), [], 0.0
+    end in seconds and the picture the movie shows for it: the most finished row that is switched on. What a render row
+    shows belongs to the whole shot: "video" says that it plays (a clip, or a sequence of numbered pictures: then "file"
+    is its first picture and "seq" the step its numbers go up in, 0 if they are uneven), and "clip" when its shot starts."""
+    rows = [r for r in b.get("rows", []) if r.get("on") is not False]
+    cdir, out, t = os.path.join(board_dir(), "cards"), [], 0.0
     for s in b["shots"]:
         beats = s["beats"] if len(s.get("beats") or []) > 1 else [s]
+        made = {r["key"]: newest_file(render_dir(s["id"], r["key"])) for r in rows if r["type"] == "render"}
+        t0 = t
         for k, f in enumerate(beats):
-            ids = [f.get("cards", {}).get(r) for r in reversed(rows)]
-            pic = next((p for p in (os.path.join(cdir, i + ".png") for i in ids if i) if os.path.isfile(p)), None)
+            pic = seq = None
+            for r in reversed(rows):
+                cid = f.get("cards", {}).get(r["key"])
+                pic, seq = (made[r["key"]][0], made[r["key"]][3]) if r["type"] == "render" else (os.path.join(cdir, cid + ".png") if cid else None, None)
+                if pic and os.path.isfile(pic):
+                    break
+                pic = seq = None
             fade = min(float((s if k == 0 else f).get("blend") or 0), f["dur"], out[-1]["end"] - out[-1]["start"]) if out else 0.0   # never longer than either frame
             out.append({"shot": s, "frame": f, "first": k == 0, "name": s["name"] + (" " + f.get("name", "") if len(beats) > 1 else ""),
-                        "start": t, "end": t + f["dur"], "file": pic, "blend": fade})
+                        "start": t, "end": t + f["dur"], "file": pic, "video": bool(pic) and (seq is not None or pic.lower().endswith(VIDEO)),
+                        "seq": None if seq is None else seq["runs"][0][2] if len(seq["runs"]) == 1 else 0, "clip": t0, "blend": fade})
             t += f["dur"]
     return out, t
 
 
 def v2_export_ae(body):
-    """The film as a script for After Effects, written into storyboard/v2/export/: one layer per frame with the picture the
-    movie shows, the music, the shots' notes and lanes as markers. The cuts sit on whole frames of the board's frame rate."""
+    """The film as a script for After Effects, written into storyboard/export/: one layer per frame with the picture the
+    movie shows, the music, the shots' notes and lanes as markers. The cuts sit on whole frames of the board's frame rate.
+    A render that is a clip is imported as it is and becomes the layer of its shot, cut to the shot's length; a sequence
+    of numbered pictures is imported as one piece of footage that runs at the board's frame rate."""
     b, _ = v2_read()
     fps = b.get("fps") if b.get("fps") in FPS else 25
     frame = lambda x: round(x * fps) / fps
@@ -901,13 +1147,17 @@ def v2_export_ae(body):
         shots.append({"name": f["name"], "start": frame(f["start"]), "end": frame(f["end"]), "file": f["file"].replace("\\", "/") if f["file"] else None,
                       "notes": "\n".join(filter(None, [s.get("notes", "") if f["first"] else ""] + laned)),
                       "text": (f["frame"].get("text") or s.get("text", ""))[:400]})
+        if f["video"]:                       # a clip starts with its shot, also when this is a later frame inside the shot
+            shots[-1]["video"], shots[-1]["clip"] = True, frame(f["clip"])
+        if f["seq"] is not None:             # numbered pictures; their numbers are frame numbers, so every second number means half the frame rate
+            shots[-1]["seq"] = {"step": f["seq"]}
         if f["blend"] and f["file"] and len(shots) > 1 and shots[-2]["file"]:   # a blend: this layer fades in over the one before, which stays half a blend longer
             half = max(1, round(f["blend"] * fps / 2)) / fps
             shots[-1]["fade"], shots[-2]["tail"] = half, half
     music = os.path.realpath(os.path.join(ROOT, b.get("music") or "")) if b.get("music") else ""
     data = {"name": "Storyboard", "w": 1920, "h": 1080, "fps": fps, "dur": max(frame(total), 1.0), "shots": shots,
             "music": music.replace("\\", "/") if music and os.path.isfile(music) else ""}
-    folder = os.path.join(v2_dir(), "export")
+    folder = os.path.join(board_dir(), "export")
     os.makedirs(folder, exist_ok=True)
     path = os.path.join(folder, "storyboard_%dfps.jsx" % fps)
     with open(path, "w", encoding="utf-8-sig") as f:   # with a byte order mark, so After Effects reads the names right
@@ -916,10 +1166,10 @@ def v2_export_ae(body):
 
 
 def v2_video(raw, fps):
-    """The film as the page recorded it (a WebM file), written into storyboard/v2/export/."""
+    """The film as the page recorded it (a WebM file), written into storyboard/export/."""
     if raw[:4] != b"\x1a\x45\xdf\xa3" or len(raw) > 1_500_000_000:
         raise ValueError("not a WebM video, or too large")
-    folder = os.path.join(v2_dir(), "export")
+    folder = os.path.join(board_dir(), "export")
     os.makedirs(folder, exist_ok=True)
     path = os.path.join(folder, "animatic_%sfps.webm" % (fps if fps in [str(n) for n in FPS] else "25"))
     with open(path, "wb") as f:
@@ -927,14 +1177,135 @@ def v2_video(raw, fps):
     return {"path": path, "bytes": len(raw)}
 
 
+def v2_export_audio(body):
+    """The film's music as a plan for a music tool (Suno, ElevenLabs Music, a composer), written into storyboard/export/
+    as text. The parts made on the Music page give the tone; the tool makes the song. In it: the film's length and tempo,
+    the music part by part with its times, the cuts, a prompt with the times in it, a style for Suno, and where the music
+    that plays now lies, to upload as a reference. Every part is a clip on a music row with its own start and length; a
+    part from before the rows runs from its shot until the next part that is not laid over the music, and an ending
+    runs to the end of the film (as mLay in the page). In the prompt the song changes wherever the music that plays
+    changes, where nothing plays the music before goes on, and the first music begins with the film."""
+    b, _ = v2_read()
+    fps = b.get("fps") if b.get("fps") in FPS else 25
+    shots, starts, total = b.get("shots", []), {}, 0.0
+    for s in shots:
+        starts[s["id"]] = total
+        total += float(s.get("dur") or 0)
+    bpm, bpb = float(b.get("bpm") or 120), int(b.get("beats_per_bar") or 4)
+    bar = 60.0 * bpb / bpm
+
+    def num(x):                              # 4 -> "4", 2.5 -> "2.5", 1.333 -> "1.33"
+        return ("%.2f" % x).rstrip("0").rstrip(".")
+
+    def clock(x):                            # 64.5 -> "1:04.5"
+        m, s = divmod(round(x, 2), 60)
+        return "%d:%s%s" % (m, "0" if s < 10 else "", num(s))
+
+    def words(p):                            # what a part sounds like, in one line without a closing full stop ("" for a part without words)
+        return re.sub(r"\s+", " ", p.get("text") or "").strip().rstrip(".")
+
+    def shot_at(x):                          # the shot a time falls in, and whether the time is its cut
+        s = None
+        for t in shots:
+            if starts[t["id"]] <= x + 1e-6:
+                s = t
+        return (s.get("name") or "", abs(starts[s["id"]] - x) < 0.01) if s else ("", True)
+
+    raw = [p for p in b.get("parts") or [] if isinstance(p, dict)]
+    if raw and all(isinstance(p.get("t"), (int, float)) and isinstance(p.get("len"), (int, float)) for p in raw):
+        parts = [{"p": p, "start": float(p["t"]), "end": min(total, float(p["t"]) + float(p["len"])), "over": p.get("from") == "end",
+                  "row": int(p.get("row") or 0)} for p in raw]   # clips on the Music page's rows
+    else:                                    # parts from before the rows
+        parts = sorted(({"p": p, "start": starts.get(p.get("at"), 0.0), "over": p.get("from") == "end"} for p in raw), key=lambda q: q["start"])
+        on = [q for q in parts if not q["over"]]
+        for k, q in enumerate(on):
+            q["end"], q["row"] = (on[k + 1]["start"] if k + 1 < len(on) else total), 0
+        for q in parts:
+            if q["over"]:
+                q["end"], q["row"] = total, 1
+    parts = sorted((q for q in parts if q["end"] - q["start"] > 0.05), key=lambda q: (q["start"], q["row"]))
+    rowed = len({q["row"] for q in parts}) > 1     # a part's row is said only when the music lies in more than one
+    secs = []                                # the song's sections: a new one wherever the music that plays changes
+    marks = sorted({0.0, total} | {q["start"] for q in parts} | {q["end"] for q in parts})
+    for a, z in zip(marks, marks[1:]):
+        if z - a < 0.05:
+            continue
+        on = [q for q in parts if q["start"] < z - 0.05 and q["end"] > a + 0.05]
+        if secs and (not on or [id(q) for q in on] == [id(q) for q in secs[-1]["parts"]]):
+            secs[-1]["end"] = z              # the same music goes on; where nothing plays, the music before goes on
+        elif on:
+            secs.append({"start": a, "end": z, "parts": on})
+    for x in secs:
+        x["said"] = "; ".join(w for w in (words(q["p"]) for q in x["parts"]) if w)
+        x["keys"] = " / ".join(dict.fromkeys(q["p"].get("key") for q in x["parts"] if q["p"].get("key")))
+    if secs:
+        secs[0]["start"] = 0.0
+
+    out = ["AUDIO PLAN · " + os.path.basename(os.path.normpath(ROOT)),
+           "From the board, %s. Times count from the start of the film." % time.strftime("%Y-%m-%d"), "",
+           "THE FILM",
+           "  Length   %s  (%s s, %d frames at %d fps)" % (clock(total), num(total), round(total * fps), fps),
+           "  Tempo    %s bpm, %d beats in a bar: a bar is %s s, the film is %s bars" % (num(bpm), bpb, num(bar), num(total / bar)), "",
+           "THE MUSIC, PART BY PART"]
+    if b.get("music_base"):                  # a finished track lies under the parts: only the endings are laid over it
+        out.append("  %-17s under it all: the finished track %s" % (clock(0) + " – " + clock(total), os.path.basename(b["music_base"])))
+    if not parts:
+        out.append("  No parts yet.")
+    reach = 0.0                              # how far the music reaches so far: what lies after it and before the next part is silent
+    for q in parts:
+        if q["start"] - reach > 0.05:
+            out.append("  %-17s no part" % (clock(reach) + " – " + clock(q["start"])))
+        reach = max(reach, q["end"])
+        p, (shot, cut) = q["p"], shot_at(q["start"])
+        head = [p.get("name") or "Part", "music row %d" % (q["row"] + 1) if rowed else "", ("starts with " if cut else "starts in ") + (shot or "the first shot"),
+                p.get("key") or "", "an ending, its last chord rings out" if q["over"] else ""]
+        out.append("  %-17s %s" % (clock(q["start"]) + " – " + clock(q["end"]), " · ".join(h for h in head if h)))
+        if words(p):
+            out.append("  %-17s %s" % ("", words(p)))
+    if parts and total - reach > 0.05:
+        out.append("  %-17s no part" % (clock(reach) + " – " + clock(total)))
+    out += ["", "CUTS: where each shot starts"]
+    out += ["  %-9s %s" % (clock(starts[s["id"]]), s.get("name") or "") for s in shots]
+    out += ["  %-9s the end" % clock(total), ""]
+
+    prompt = ["An instrumental film score, exactly %s seconds long, at %s bpm in %d/4." % (num(total), num(bpm), bpb)]
+    for x in secs:
+        if x["said"] or x["keys"]:
+            prompt.append("From %s to %s: %s." % (clock(x["start"]), clock(x["end"]),
+                                                  "%s (%s)" % (x["said"], x["keys"]) if x["said"] and x["keys"] else x["said"] or "in " + x["keys"]))
+    prompt.append("It ends exactly at %s%s." % (clock(total), ", ringing out" if secs and any(q["over"] for q in secs[-1]["parts"]) else ""))
+    out += ["PROMPT, with the times: for ElevenLabs Music, or any tool that takes one text", " ".join(prompt), ""]
+
+    style = "instrumental film score, %s BPM, %d/4, about %d seconds" % (num(bpm), bpb, round(total))
+    said = [x["said"] for x in secs if x["said"]]
+    if said:
+        style += "; " + "; then ".join(said)
+    if len(style) > 1000:                    # the most Suno takes as a style: cut where a phrase ends, or at least a word
+        cut = style[:1001]
+        i = max(cut.rfind(", "), cut.rfind("; "))
+        style = cut[:i] if i > 500 else cut[:cut.rfind(" ")].rstrip(",;")
+    out += ["SUNO: Custom mode with Instrumental on. This is its Style of Music:", style,
+            "Suno does not keep these times: cut its song to %s afterwards." % clock(total)]
+
+    heard = os.path.realpath(os.path.join(ROOT, b.get("music"))) if b.get("music") else ""
+    if heard and os.path.isfile(heard):
+        out += ["", "THE MUSIC AS IT SOUNDS NOW: to upload as a reference, for example for a Cover in Suno", "  " + heard]
+    folder = os.path.join(board_dir(), "export")
+    os.makedirs(folder, exist_ok=True)
+    path = os.path.join(folder, "audio_plan.txt")
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("\n".join(out) + "\n")
+    return {"path": path, "parts": len(parts)}
+
+
 def v2_clean(body):
     """Cleaning up the bin. The page first takes the binned cards out of the board and saves it; then this deletes every
-    picture in storyboard/v2/cards that no card of the saved board refers to. dry: nothing is deleted, it only says how
+    picture in storyboard/cards that no card of the saved board refers to. dry: nothing is deleted, it only says how
     many pictures would go and how large they are (the bin's cards are counted too, since the page removes them first)."""
-    dry, d = bool(body.get("dry")), os.path.join(v2_dir(), "cards")
+    dry, d = bool(body.get("dry")), os.path.join(board_dir(), "cards")
     with V2LOCK:
         try:
-            with open(os.path.join(v2_dir(), "board.json"), encoding="utf-8") as f:
+            with open(os.path.join(board_dir(), "board.json"), encoding="utf-8") as f:
                 b = json.load(f)
         except (OSError, ValueError):
             return {"error": "The board has not been saved yet."}
@@ -996,6 +1367,9 @@ def list_dirs(path):
     try:
         for e in os.scandir(path):
             if e.is_dir() and not e.name.startswith((".", "$")) and e.name not in ("__pycache__", "System Volume Information"):
+                # Windows keeps hidden and system folders in every home folder ("Application Data", "Cookies"): not places for a film
+                if getattr(e.stat(follow_symlinks=False), "st_file_attributes", 0) & 6:
+                    continue
                 names.append(e.name)
     except OSError:
         pass
@@ -1006,8 +1380,8 @@ def list_dirs(path):
 
 
 def has_board(folder):
-    """True if the folder holds a storyboard, in the board's own form or in that of its first version."""
-    return any(os.path.isfile(os.path.join(folder, "storyboard", *p)) for p in (("v2", "board.json"), ("board.json",)))
+    """True if the folder holds a storyboard: the board's own file, one made in between (storyboard/v2/), or the first version's."""
+    return any(os.path.isfile(os.path.join(folder, "storyboard", *p)) for p in (("board.json",), ("v2", "board.json"), ("board_first_version.json",)))
 
 
 # ---------- music ----------
@@ -1097,6 +1471,51 @@ def music_parts():
     return out
 
 
+# The picture-describing model writes how a part's music sounds. It sees the pictures of the part's shots, laid side by
+# side into one picture by the page, and reads what their text says happens.
+MUSIC_WORDS = ("These storyboard pictures show one stretch of a film, in order, left to right and top to bottom.%s "
+               "Describe the music for this stretch, for a music generator: the instruments, the mood, the pace and the "
+               "texture, as one line of short phrases separated by commas, like: warm summer evening, gentle acoustic "
+               "guitar, soft brushed drums, slow, hopeful.%s Instrumental, no singing, no names. No preamble.")
+
+
+def v2_music_words(body):
+    """The pictures of a part's shots (one picture, side by side) and their story -> how its music sounds, for the music model."""
+    story = body.get("story") if isinstance(body.get("story"), list) else []
+    lines = [" ".join(str(x).split())[:240].rstrip(". ") for x in story[:8] if str(x).strip()]
+    told = (" What happens: " + "; ".join(lines) + ".") if lines else ""
+    end = " This stretch ends the film." if body.get("ending") else ""
+    out = look_at(body, MUSIC_WORDS % (told, end), 140)
+    if "text" not in out:
+        return out
+    text = re.sub(r"^(music|description)\s*:\s*", "", " ".join(out["text"].split()).strip(" \"'"), flags=re.I).rstrip(".")
+    return {"text": text[:1000], "seconds": out["seconds"]}
+
+
+def v2_take_remove(body):
+    """A take taken off the Music page: its file moves into music/parts/removed/, from where it can be put back by hand.
+    Not a take that a part of the saved board plays in the film (the page saves the board first)."""
+    f = str(body.get("file", ""))
+    m = re.fullmatch(r"music/parts/([A-Za-z0-9_-]+_\d+(?:hq)?\.mp3)", f)
+    if not m or not os.path.isfile(os.path.join(PARTS, m.group(1))):
+        return {"error": "That take is not there any more."}
+    with V2LOCK:
+        try:
+            with open(os.path.join(board_dir(), "board.json"), encoding="utf-8") as fh:
+                b = json.load(fh)
+        except (OSError, ValueError):
+            return {"error": "The board has not been saved yet."}
+        if any(isinstance(q, dict) and q.get("pick") == f for q in b.get("parts") or []):
+            return {"error": "That take is in use in the film."}
+        gone = os.path.join(PARTS, "removed")
+        os.makedirs(gone, exist_ok=True)
+        try:
+            os.replace(os.path.join(PARTS, m.group(1)), os.path.join(gone, m.group(1)))
+        except OSError:                      # being read right now, to be played
+            return {"error": "The take's file is in use. Try again in a moment."}
+    return {"removed": f}
+
+
 def save_song(body):
     """The joined track, made in the page from the chosen variations: a 16-bit WAV into the music folder."""
     raw = base64.b64decode(str(body.get("wav", "")).split(",", 1)[-1])
@@ -1118,12 +1537,18 @@ AE_SCRIPT = r"""// Storyboard -> After Effects. Run with File > Scripts > Run Sc
   app.beginUndoGroup("Storyboard import");
   var folder = app.project.items.addFolder(D.name + " files");
   var comp = app.project.items.addComp(D.name, D.w, D.h, 1, D.dur, D.fps);
-  var missing = [], seen = {};
-  function imp(path) {                       // one footage item per file, also when several shots use it
+  var missing = [], refused = [], seen = {}, bad = {};
+  function imp(path, seq) {                  // one footage item per file, also when several shots use it. seq: the file is the first of a sequence of numbered pictures
     if (seen[path]) return seen[path];
-    var f = new File(path);
-    if (!f.exists) { missing.push(path); return null; }
-    var item = app.project.importFile(new ImportOptions(f));
+    if (bad[path]) return null;
+    var f = new File(path), item;
+    if (!f.exists) { bad[path] = 1; missing.push(path); return null; }
+    var io = new ImportOptions(f);
+    if (seq) {                               // all its pictures as one piece of footage. Numbers that go up evenly in steps of 2 or more (every second
+      try { io.sequence = true; io.forceAlphabetical = seq.step !== 1; } catch (err) {}   // frame was rendered), or unevenly: the pictures one after the other, no gaps
+    }
+    try { item = app.project.importFile(io); } catch (err) { bad[path] = 1; refused.push(path); return null; }   // a render in a format After Effects does not read, a webm clip say
+    if (seq) { try { item.mainSource.conformFrameRate = D.fps / (seq.step > 1 ? seq.step : 1); } catch (err) {} }   // the numbers are frames of the board's frame rate
     item.parentFolder = folder; seen[path] = item; return item;
   }
   function ease(prop, n) {                   // soft start and stop, like the board's monitor; n: 3 for scale, 1 for a position
@@ -1131,12 +1556,24 @@ AE_SCRIPT = r"""// Storyboard -> After Effects. Run with File > Scripts > Run Sc
       try { var a = [], b = []; for (var k = 0; k < n; k++) { a.push(new KeyframeEase(0, 33)); b.push(new KeyframeEase(0, 33)); } prop.setTemporalEaseAtKey(i, a, b); } catch (err) {}
     }
   }
+  function hold(L, a, b) {                   // a clip that does not reach from a to b: its first or its last picture is held there (time remapping)
+    try {
+      if (a >= L.startTime - 0.0005 && b <= L.startTime + L.source.duration + 0.0005) return;
+      L.timeRemapEnabled = true;
+      var tr = L.property("ADBE Time Remapping");
+      tr.addKey(tr.keyTime(tr.numKeys) - comp.frameDuration);   // the last key lies one frame behind the last picture; this one lies on it
+      tr.removeKey(tr.numKeys);
+      L.inPoint = a; L.outPoint = b;
+    } catch (err) {}
+  }
   for (var i = 0; i < D.shots.length; i++) {
     var s = D.shots[i]; if (!s.file) continue;
-    var item = imp(s.file); if (!item) continue;
+    var item = imp(s.file, s.seq); if (!item) continue;
     var L = comp.layers.add(item); L.name = s.name;
     var fade = s.fade || 0, tail = s.tail || 0;   // a blend: half of it before the cut and half after; this layer lies over the one before
-    try { L.startTime = s.start - fade; L.inPoint = s.start - fade; L.outPoint = s.end + tail; } catch (err) {}
+    var a = s.start - fade, b = s.end + tail;     // a clip (a render) starts with its shot, s.clip; the layer shows the part of it that belongs here
+    try { L.startTime = s.video ? s.clip : a; L.inPoint = s.video ? Math.max(a, s.clip) : a; L.outPoint = b; } catch (err) {}
+    if (s.video) { try { L.audioEnabled = false; } catch (err) {} hold(L, a, b); }   // the film's music is the sound; the clip's own is off
     if (fade) { try { var op = L.property("Opacity"); op.setValueAtTime(s.start - fade, 0); op.setValueAtTime(s.start + fade, 100); } catch (err) {} }
     var fit = 100 * Math.max(D.w / item.width, D.h / item.height);   // fill the frame
     var sc = L.property("Scale"), an = L.property("Anchor Point");
@@ -1159,6 +1596,7 @@ AE_SCRIPT = r"""// Storyboard -> After Effects. Run with File > Scripts > Run Sc
   comp.openInViewer();
   app.endUndoGroup();
   if (missing.length) alert("These files were not found and were left out:\n" + missing.join("\n"));
+  if (refused.length) alert("After Effects could not read these files, so they were left out:\n" + refused.join("\n"));
 })();
 """
 
@@ -1169,6 +1607,12 @@ class Handler(BaseHTTPRequestHandler):
 
     def log_message(self, *a):
         pass
+
+    def handle(self):                        # a browser drops a connection it no longer needs, in the middle of a clip say: no error
+        try:
+            super().handle()
+        except (ConnectionError, TimeoutError):
+            self.close_connection = True
 
     def reply(self, code, body, ctype="application/json", extra=()):
         data = body if isinstance(body, bytes) else json.dumps(body).encode("utf-8")
@@ -1206,11 +1650,22 @@ class Handler(BaseHTTPRequestHandler):
             if start > end:
                 return self.reply(416, {"error": "bad range"}, extra=[("Content-Range", "bytes */%d" % size)])
             code = 206
+        left = end - start + 1
         with open(path, "rb") as f:
+            self.send_response(code)
+            for k, v in [("Content-Type", TYPES[ext]), ("Content-Length", str(left)), ("Cache-Control", "no-store"), ("Accept-Ranges", "bytes")] \
+                    + ([("Content-Range", "bytes %d-%d/%d" % (start, end, size))] if code == 206 else []):
+                self.send_header(k, v)
+            self.end_headers()
             f.seek(start)
-            data = f.read(end - start + 1)
-        extra = [("Accept-Ranges", "bytes")] + ([("Content-Range", "bytes %d-%d/%d" % (start, end, size))] if code == 206 else [])
-        self.reply(code, data, TYPES[ext], extra)
+            while left > 0:                  # in pieces: a render can be a large video
+                piece = f.read(min(left, 1 << 20))
+                if not piece:
+                    break
+                self.wfile.write(piece)
+                left -= len(piece)
+        if left:                             # the file got shorter while it was sent: this answer cannot be completed
+            self.close_connection = True
 
     def do_GET(self):
         if not self.local():
@@ -1241,7 +1696,7 @@ class Handler(BaseHTTPRequestHandler):
                 with AtWork():               # the first open of a project writes its board, so the project stays the open one meanwhile
                     b, fresh = v2_read()     # root: the page sends it back with all it writes, see do_POST
                     return self.reply(200, {"board": b, "files": v2_files(), "project": os.path.basename(ROOT), "root": ROOT, "imported": fresh,
-                                            "looks": v2_looks(), "tracks": music_list()})
+                                            "looks": v2_looks(), "tracks": music_list(), "renders": v2_renders(b), "folders": render_folders()})
             self.reply(404, {"error": "not found"})
         except (ConnectionError, BrokenPipeError):
             pass
@@ -1262,12 +1717,6 @@ class Handler(BaseHTTPRequestHandler):
                 if "comfy_dir" in body:
                     v = str(body["comfy_dir"]).strip().strip('"')
                     s["comfy_dir"] = os.path.normpath(v) if v else ""
-                if body.get("engine") in ("comfy", "fal"):
-                    s["engine"] = body["engine"]
-                if body.get("fal_key"):
-                    s["fal_key"] = str(body["fal_key"]).strip()[:300]
-                if body.get("forget_key"):
-                    s["fal_key"] = ""
                 write_settings(s)
                 return self.reply(200, setup_state())
             if self.path == "/api/start_comfy":
@@ -1298,12 +1747,17 @@ class Handler(BaseHTTPRequestHandler):
             return v2_video(raw, self.headers.get("X-Fps", ""))
         body = json.loads(raw)
         if self.path == "/api/v2/board":
-            b = v2_write(body)
-            return {"board": b, "files": v2_files()}
+            with V2LOCK:                     # checked and written in one step, so a save of the page itself never counts as a change from outside
+                if changed_outside():        # a storyreel command changed the film after this page had loaded it
+                    return {"error": "This film was changed outside the board, by a storyreel command. Press F5 to load it "
+                                     "again; the last change made here is not saved.", "changed_outside": True}
+                b = v2_write(body)
+            return {"board": b, "files": v2_files(), "renders": v2_renders(b)}
         work = {"/api/gen": generate, "/api/describe": describe, "/api/music": make_music, "/api/music_save": save_song,
                 "/api/v2/card": v2_card, "/api/v2/colour": v2_colour, "/api/v2/blend": v2_blend, "/api/v2/clean": v2_clean,
-                "/api/v2/export_ae": v2_export_ae, "/api/v2/plan": v2_plan, "/api/v2/beat": v2_beat, "/api/v2/who": v2_who,
-                "/api/v2/remove": v2_remove, "/api/v2/place": v2_place}.get(self.path)
+                "/api/v2/export_ae": v2_export_ae, "/api/v2/export_audio": v2_export_audio, "/api/v2/plan": v2_plan, "/api/v2/beat": v2_beat, "/api/v2/who": v2_who,
+                "/api/v2/remove": v2_remove, "/api/v2/place": v2_place, "/api/v2/renders": v2_look, "/api/v2/reveal": v2_reveal,
+                "/api/v2/music_words": v2_music_words, "/api/v2/take_remove": v2_take_remove}.get(self.path)
         return work(body) if work else None
 
 
@@ -1311,5 +1765,5 @@ if __name__ == "__main__":
     last = settings()["project"]             # reopen the project of last time, if it is still there
     if last and os.path.isdir(last):
         use_project(last)
-    print("storyboard board on http://127.0.0.1:%d" % PORT, flush=True)
+    print("Storyreel on http://127.0.0.1:%d" % PORT, flush=True)
     ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()

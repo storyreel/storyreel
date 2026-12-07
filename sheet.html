@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Storyboard: contact sheet</title>
+<title>Storyreel: contact sheet</title>
 <style>
   /* The contact sheet: every frame of the film on one page, to print or save as PDF. A shot with frames
      inside shows each of them; the shot's notes and lanes stand under its first frame. */
@@ -34,14 +34,33 @@
   const el = (t, c) => { const e = document.createElement(t); if (c) e.className = c; return e; }, num = v => String(+v.toFixed(2));
   let j; try { j = await (await fetch("/api/v2/board")).json(); } catch (e) { j = {}; }
   if (!j.board) { const p = document.getElementById("err"); p.hidden = false; p.textContent = j.error || "The board's server did not answer."; return; }
-  const b = j.board, files = j.files, fps = b.fps || 25, rows = b.rows.filter(r => r.on !== false);
-  const best = f => { for (let k = rows.length - 1; k >= 0; k--) { const id = f.cards[rows[k].key]; if (id && files[id]) return files[id].url; } return null; };   // what the movie shows: the most finished row
+  const b = j.board, files = j.files, renders = j.renders || {}, fps = b.fps || 25, rows = b.rows.filter(r => r.on !== false);
+  // What the movie shows: the most finished row. A render row shows a file of its shot's folder, a picture or a clip.
+  const best = (f, s) => {
+    for (let k = rows.length - 1; k >= 0; k--) {
+      if (rows[k].type === "render") { const x = (renders[s.id] || {})[rows[k].key]; if (x && x.url) return x; continue; }
+      const id = f.cards[rows[k].key]; if (id && files[id]) return { url: files[id].url, kind: "image" };
+    }
+    return null;
+  };
+  // A sequence of numbered pictures plays like a clip, its numbers being frames of the film: the picture that shows in
+  // the middle of the part that plays in a frame of this sheet (from: where that frame starts in its shot, len: its length).
+  const numbered = (x, from, len) => {
+    const nums = []; for (const [a, z, st] of x.seq.runs) for (let n = a; n <= z; n += Math.max(1, st)) nums.push(n);
+    const frames = nums[nums.length - 1] - nums[0] + Math.max(1, x.seq.runs[x.seq.runs.length - 1][2]), end = Math.min(from + len, frames / fps);
+    const at = end > from ? (from + end) / 2 : from, want = nums[0] + Math.floor(at * fps + 1e-6); let k = 0; while (k + 1 < nums.length && nums[k + 1] <= want) k++;
+    return x.seq.at + encodeURIComponent(x.seq.head + String(nums[k]).padStart(x.seq.pad, "0") + x.seq.ext) + "?v=" + x.seq.v;
+  };
+  const clips = [];                         // the frames that show a clip: each gets one picture from it, see below
   const total = b.shots.reduce((a, s) => a + s.dur, 0); let a = 0, count = 0;
   for (const s of b.shots) {
-    const frames = s.beats && s.beats.length > 1 ? s.beats : [s];
+    const frames = s.beats && s.beats.length > 1 ? s.beats : [s]; let into = 0;   // into: how far into its shot a frame starts
     frames.forEach((f, k) => {
-      const art = el("article"), pic = el("div", "pic"), h = el("h2"), time = el("span"), url = best(f) || best(s), text = f !== s ? f.text : s.text;
-      if (url) pic.style.backgroundImage = 'url("' + url + '")'; else pic.textContent = "no drawing yet";
+      const art = el("article"), pic = el("div", "pic"), h = el("h2"), time = el("span"), x = best(f, s) || best(s, s), text = f !== s ? f.text : s.text;
+      if (!x) pic.textContent = "no drawing yet";
+      else if (x.kind === "video") { pic.textContent = "a picture from the clip is on its way…"; clips.push({ pic, url: x.url, from: into, len: f.dur }); }
+      else pic.style.backgroundImage = 'url("' + (x.kind === "seq" ? numbered(x, into, f.dur) : x.url) + '")';
+      into += f.dur;
       h.textContent = s.name + (f !== s ? " " + f.name : "");
       time.textContent = num(a) + " – " + num(a + f.dur) + " s  (" + num(f.dur) + " s, " + Math.round(f.dur * fps) + " frames)"; h.append(time); art.append(pic, h);
       if (f !== s && k === 0 && s.text) { const p = el("p"); p.textContent = s.text; art.append(p); }   // the shot as a whole, before its first frame's own sentence
@@ -57,8 +76,25 @@
       document.getElementById("grid").append(art); a += f.dur; count++;
     });
   }
-  document.getElementById("title").textContent = (j.project || "Storyboard") + " · " + b.shots.length + " shots" + (count > b.shots.length ? " (" + count + " frames)" : "") + " · " + num(total) + " s · " + fps + " frames per second";
-  document.title = (j.project || "Storyboard") + ": contact sheet";
+  document.getElementById("title").textContent = (j.project || "Storyreel") + " · " + b.shots.length + " shots" + (count > b.shots.length ? " (" + count + " frames)" : "") + " · " + num(total) + " s · " + fps + " frames per second";
+  document.title = (j.project || "Storyreel") + ": contact sheet";
+  // A clip is in the film from its shot's start, as long as the shot lasts. Its frame on this sheet shows the picture
+  // from the middle of the part that plays there. One clip at a time: it is loaded, moved to that moment and drawn.
+  const still = (url, from, len) => new Promise(done => {
+    const v = el("video"); let over = false;
+    const end = out => { if (over) return; over = true; clearTimeout(timer); v.onloadedmetadata = v.onloadeddata = v.onseeked = v.onerror = null; v.removeAttribute("src"); v.load(); done(out); };
+    const timer = setTimeout(() => end(null), 15000);
+    const grab = () => { try { const c = el("canvas"); c.width = 960; c.height = Math.max(2, Math.round(960 * v.videoHeight / (v.videoWidth || 960))); c.getContext("2d").drawImage(v, 0, 0, c.width, c.height); end(c.toDataURL("image/jpeg", 0.88)); } catch (e) { end(null); } };
+    v.muted = true; v.playsInline = true; v.preload = "auto";
+    v.onloadedmetadata = () => {
+      const d = isFinite(v.duration) ? v.duration : 0; if (!d) { v.onloadeddata = grab; return; }   // a clip of unknown length: its first picture
+      const last = Math.max(0, d - 0.04), a = Math.min(from, last), z = Math.min(from + len, d);    // past its end the clip's last picture is held
+      v.onseeked = grab; v.currentTime = Math.min(last, z > a ? (a + z) / 2 : a);
+    };
+    v.onerror = () => end(null);
+    v.src = url;
+  });
+  for (const c of clips) { const url = await still(c.url, c.from, c.len); if (url) { c.pic.textContent = ""; c.pic.style.backgroundImage = 'url("' + url + '")'; } else c.pic.textContent = "this clip cannot be played here"; }
 })();
 </script>
 </body>
