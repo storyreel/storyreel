@@ -9,6 +9,3 @@ __pycache__/
 
 # belongs to the private cloud repository: a test board that draws on a rented graphics card
 cloud_test.py
-
-# only sends a board server started before the clean-up of 2026-12-03 from /v2 to / ; delete it once that server is restarted
-board2.html

@@ -2,6 +2,7 @@
 * text=auto eol=lf
 # Windows batch files need Windows line ends to run reliably.
 *.bat text eol=crlf
+*.cmd text eol=crlf
 # Pictures and films are never touched.
 *.png binary
 *.jpg binary
