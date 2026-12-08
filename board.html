@@ -33,6 +33,8 @@
   .tab[disabled] { opacity: .55; cursor: default; }
   .txt { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border: 0; border-radius: 999px; background: transparent; color: var(--mid); white-space: nowrap; text-decoration: none; }
   .txt:hover { background: var(--hover); color: var(--text); }
+  .grp { display: contents; }   /* a group of buttons. In the round look it changes nothing; the lines look draws each group as one strip */
+  #tabs { display: flex; gap: 2px; }
 
   #top { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; min-height: 60px; padding: 0 20px; }
   #proj { margin-left: -10px; color: var(--text); font-weight: 500; }   /* the film's name: it opens the projects */
@@ -46,11 +48,15 @@
   #loopb svg { color: var(--dim); }
   #loopb[aria-pressed="true"] { color: var(--text); }
   #loopb[aria-pressed="true"] svg { color: var(--acc); }   /* inside a shot: Play goes round, from a bar before it to a bar after it */
-  #status { display: inline-flex; flex: 1 1 160px; justify-content: center; align-items: center; gap: 9px; min-width: 0; color: var(--soft); font-size: 12px; }   /* it gives way first, so the bar stays one line */
-  #msg { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  #status.err #msg { color: var(--err); }
-  #status i { width: 1px; height: 12px; background: var(--edge); flex: none; }
-  #saved { color: var(--dim); flex: none; }
+  #saved { color: var(--dim); font-size: 12px; white-space: nowrap; flex: none; }   /* beside the film's name */
+  #status { display: flex; flex: 1 1 0; justify-content: flex-end; align-items: center; gap: 8px; min-width: 0; color: var(--soft); font-size: 12px; }   /* right before ComfyUI: progress, errors, how long a result took. It shares the free room with the spacer before the tabs, so they stay in the middle */
+  #say { display: inline-flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; transition: opacity .9s; }
+  #say.fade { opacity: 0; }
+  #msg { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #sayx { display: none; flex: none; }
+  #status.err #say { min-height: 26px; padding: 4px 8px 4px 10px; border-radius: 3px; background: var(--hotbg); color: var(--err); cursor: pointer; }   /* an error: a click takes it away */
+  #status.err #msg { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.3; }
+  #status.err #sayx { display: block; }
   #spin { flex: none; animation: spin 1s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
 
@@ -75,9 +81,16 @@
   .rname:hover { background: var(--hover); color: var(--text); }
   .rname.cur { color: var(--text); font-weight: 500; }
   .rname.off { color: var(--dim); text-decoration: line-through; }
+  .rname.off, #tl.inshot .rname.off { min-height: 20px; padding-top: 1px; padding-bottom: 1px; }   /* a closed row takes little room */
   .row { height: 52px; opacity: .85; }
   .row.tall { height: var(--rowh); opacity: 1; }
-  .row.off { opacity: .22; }
+  .row.closed, #tl.inshot .row.closed { height: 2px; opacity: 1; border-radius: 1px; background: var(--line); }   /* a closed row: one line, no pictures, left out of the film */
+  .rdiv { position: absolute; left: 0; right: 0; bottom: -6px; height: 7px; z-index: 4; cursor: row-resize; }   /* the line under a row: drag it, and the row is taller or flatter */
+  .rdiv::after { content: ""; position: absolute; left: 0; right: 0; top: 3px; height: 1.5px; border-radius: 1px; }
+  .rdiv:hover::after { background: var(--acc); }
+  #tl.inshot .row:not(.tall) .rdiv { display: none; }
+  .row.render.tall .cell { cursor: grab; }   /* the frames of the open row move their shots, a render row's too */
+  #tl.inshot .row.render.tall .cell { cursor: pointer; }
   .cell { position: absolute; top: 0; bottom: 0; min-width: 4px; border-radius: 4px; background: var(--cell) center / cover no-repeat; cursor: grab; overflow: hidden; }
   .cell.empty { background: repeating-linear-gradient(135deg, var(--hatch) 0 6px, var(--cell) 6px 12px); }
   .cell.sel { box-shadow: 0 0 0 1.5px var(--well), 0 0 0 3px var(--acc); z-index: 1; }
@@ -146,8 +159,9 @@
   #live i { width: 9px; height: 9px; border-radius: 50%; background: var(--off); }
   #live.on i { background: var(--live); }
   #rview { background: #d8d6d0; }
-  #rnone { color: #4a5261; }
-  #out { cursor: grab; }
+  #rnone { color: #4a5261; align-content: center; }
+  #rnone.off::after { content: "ComfyUI is off"; margin-top: 6px; font-size: 11.5px; opacity: .75; }   /* small, under the empty Result's line, instead of a notice at the top */
+  #out, #mview > :not(.none) { cursor: grab; }   /* the result and the Film window's picture can be dragged out */
   #rview.busy > img { opacity: .55; }
 
   /* the wall: the page behind the panel; sketches lie loose on it and may overlap */
@@ -183,6 +197,7 @@
   .pop button.txt { justify-content: flex-start; color: var(--text); }
   .pop input[type=text], .pop textarea { flex: 1; min-width: 0; width: 100%; background: var(--well); border: 1px solid var(--edge); border-radius: 6px; padding: 5px 8px; line-height: 1.45; resize: vertical; }
   .pop .sw { width: 30px; height: 14px; flex: none; box-shadow: 0 0 0 1px #ffffff26; }
+  .pop .lk { width: 30px; height: 14px; flex: none; color: var(--mid); }   /* beside the name of a style of the board (Lines, Round), where a set of colours has its swatch */
 
   /* the Script tab: the story shot by shot, with the cast and the looks beside it. Nothing in it is syntax: a field is a field */
   #vscript { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 20px; max-width: 1280px; margin: 0 auto; padding: 8px 20px 70px; box-sizing: border-box; }
@@ -231,6 +246,17 @@
   .pop.smenu button.txt { width: 100%; height: 30px; border-radius: 4px; }
   .pop.smenu button.done, .pop.smenu button.more { color: var(--mid); }
   .pop.smenu hr { width: auto; height: 1px; margin: 4px; border: 0; background: var(--edge); }
+  .pop.keys { width: 760px; max-width: calc(100vw - 16px); padding: 12px 18px 16px; gap: 0; font-size: 12.5px; line-height: 1.35; }   /* the keys, behind the ? ring and F1 */
+  .keys .khead { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+  .keys .khead .ic { width: 26px; height: 26px; margin-left: auto; }
+  .keys .kcols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 28px; }
+  .keys .sub { margin: 8px 0 4px; }
+  .keys .krow + .sub { margin-top: 14px; }
+  .keys .krow { display: grid; grid-template-columns: 150px minmax(0, 1fr); align-items: center; column-gap: 10px; min-height: 26px; }
+  .keys .k { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; color: var(--text); }
+  .keys .d { color: var(--mid); }
+  .keys kbd { display: inline-block; min-width: 20px; padding: 0 6px; border-radius: 3px; background: var(--well); color: var(--acc); font-family: inherit; font-size: 11px; font-weight: 500; line-height: 20px; text-align: center; }
+  @media (max-width: 860px) { .keys .kcols { grid-template-columns: minmax(0, 1fr); } }
   .crow { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 8px; padding: 5px 0; }
   .cname { width: 8ch; min-width: 4ch; max-width: 16ch; field-sizing: content; height: 22px; box-sizing: border-box; padding: 0 9px; border: 1px solid var(--edge); border-radius: 999px; background: transparent; color: color-mix(in srgb, var(--acc) 75%, var(--text)); font-size: 11.5px; font-weight: 500; letter-spacing: .04em; }
   .xbtn { width: 22px; height: 22px; visibility: hidden; }
@@ -450,6 +476,79 @@
   .pop .picks button.txt, .pop .racts button.txt { height: 26px; border: 1px solid var(--edge); }
   .pop .rpath { display: block; padding: 6px 8px; border-radius: 6px; background: var(--well); font: inherit; font-size: 12px; color: var(--text); overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
   .pop .racts { display: flex; flex-wrap: wrap; gap: 6px; }
+  /* ---------- The lines look (B7): a layer over the round look above ----------
+     It changes shapes and edges only, never a colour or a word: the tabs and each group of buttons stand between two
+     thick lines, the music and each row of the film between two thin ones, and nothing is round. The selected tab is a
+     little darker; the selected shot has its two lines in copper. Round one covers the top bar, the film bar and the
+     film's rows, round two (further down) the three windows and the wall; the menus, the Script view and the Music view
+     still have the round look. Both looks stay: the colours menu at the top switches between them (Lines or Round:
+     html.b7 on or off, kept in this browser as b2Look; search for b7 to find all of it). */
+  html.b7 { --th: 4px; --rth: 1px; --rule: var(--void); --dark: #00000038; --rowx: calc(4px + 2 * var(--rth)); }   /* the lines' thickness (the bars', then the rows') and colour, the darker ground of what is selected, and how much taller a row is than its pictures: 2 px of air and a line, above and below */
+  html.b7 #top { background: var(--bg); }
+  html.b7 #panel { box-shadow: none; border-top: var(--th) solid var(--rule); border-bottom: var(--th) solid var(--rule); }
+  html.b7 #hdiv { height: var(--th); background: var(--rule); }
+  html.b7 #hdiv span { opacity: 0; }
+  html.b7 #tabs, html.b7 .grp { display: inline-flex; align-items: center; gap: 0; padding: 0 6px; border-top: var(--th) solid var(--rule); border-bottom: var(--th) solid var(--rule); }
+  html.b7 .grp:not(:has(> :not([hidden]))) { display: none; }   /* a group with nothing to show has no strip */
+  html.b7 #tabs .tab { height: 28px; min-width: 68px; padding: 0 14px; border-radius: 0; }
+  html.b7 #tabs .tab:hover { background: var(--hover); }
+  html.b7 #tabs .tab.on { background: var(--dark); color: var(--acc); }
+  html.b7 .grp .ring { width: 34px; height: 28px; border: 0; border-radius: 0; }
+  html.b7 .grp .ring.sm { width: 30px; }
+  html.b7 .grp #play { width: 42px; height: 28px; }
+  html.b7 .grp .txt { height: 28px; padding: 0 12px; border-radius: 0; }
+  html.b7 .grp .ring:hover, html.b7 .grp .txt:hover { background: var(--hover); color: var(--text); }
+  html.b7 .grp #zoomb { margin-right: 0; background: var(--dark); }
+  html.b7 #top > .txt, html.b7 .rname { border-radius: 2px; }
+  /* The film is as tall as in the round look: a row is --rowx taller than its pictures and stands half of that into the
+     gap above it and the gap below it (the negative margin), so two rows share the line between them. */
+  html.b7 #mrow { height: calc(40px + var(--rowx)); margin: calc(var(--rowx) / -2) 0; padding: 2px 0; border-radius: 0; border-top: var(--rth) solid var(--rule); border-bottom: var(--rth) solid var(--rule); }
+  html.b7 #tl.inshot #mrow { height: calc(72px + var(--rowx)); }
+  html.b7 .row { height: calc(52px + var(--rowx)); margin: calc(var(--rowx) / -2) 0; border-top: var(--rth) solid var(--rule); border-bottom: var(--rth) solid var(--rule); opacity: 1; }
+  html.b7 .row:not(.tall) .cell { opacity: .85; }   /* the rows that are not open are a little dimmer: here on their pictures, not on the row, so that no row is a layer of its own and a shot's copper lines and the line to drag stand above the next row */
+  html.b7 #tl.near .trk { clip-path: none; overflow-x: clip; }   /* zoomed in: cut off at the sides, again without a layer of its own */
+  html.b7 .row.tall { height: calc(var(--rowh) + var(--rowx)); }
+  html.b7 #tl.inshot .row:not(.tall) { height: calc(22px + var(--rowx)); }
+  html.b7 .row.closed, html.b7 #tl.inshot .row.closed { height: 2px; margin: 0; border: 0; border-radius: 0; background: var(--rule); }   /* a closed row: one line is left */
+  html.b7 .cell, html.b7 .nbr, html.b7 .blendband { top: 2px; bottom: 2px; border-radius: 0; }
+  html.b7 .cell { overflow: visible; clip-path: inset(calc(-2px - var(--rth)) 0); }   /* cut off at its sides only, so the selection's lines can stand on the row's own, above and below the picture */
+  html.b7 .cell.sel, html.b7 .cell.peek { box-shadow: none; }
+  html.b7 .cell.sel::before, html.b7 .cell.peek::before { content: ""; position: absolute; left: 0; right: 0; top: calc(-2px - var(--rth)); bottom: calc(-2px - var(--rth)); border-top: 2px solid var(--acc); border-bottom: 2px solid var(--acc); pointer-events: none; }   /* the selected shot: the row's two lines in copper, along the shot */
+  html.b7 .cell.peek::before { border-color: var(--mid); }   /* the render the Film window shows because it was clicked: in grey */
+  html.b7 .cell .nm, html.b7 .nbr .nm, html.b7 .note .nm { left: 0; bottom: 0; max-width: 100%; padding: 2px 8px; border-radius: 0; background: color-mix(in srgb, var(--void) 82%, transparent); }
+  html.b7 .cell .beats { right: 0; top: 0; padding: 0 7px; border-radius: 0; background: color-mix(in srgb, var(--void) 82%, transparent); }
+  html.b7 .cell .dup { left: 0; top: 0; border-radius: 0; }
+  html.b7 .cell .clipb { right: 0; bottom: 0; border-radius: 0; background: color-mix(in srgb, var(--void) 82%, transparent); }
+  html.b7 .cut .bl, html.b7 .row .plus { border-radius: 0; }
+  html.b7 .cut .bl { top: 2px; height: 22px; }   /* level with the pictures and the marks in their corners */
+  html.b7 .rdiv { bottom: calc(-3px - var(--rth)); height: calc(5px + var(--rth)); }   /* the row's own lower line is the one to drag: from its pictures to the next row's */
+  html.b7 .rdiv::after { top: 1px; height: 2px; border-radius: 0; }
+  html.b7 #vbar, html.b7 #vbar i { border-radius: 0; }
+  /* Round two: the three windows and the wall. A window's picture stands between two thin lines, like a row of the film.
+     They are drawn from the window's head, because the picture itself cuts off whatever lies outside it, and they take
+     no room: every picture stays where it is in the round look. The tabs over the sketch and the two buttons between
+     sketch and result stand between two thick lines, the tools are plain squares, and there are no upright lines. */
+  html.b7 .vdiv, html.b7 #mid, html.b7 #mid .cap { background: none; }   /* the windows still resize where the lines were */
+  html.b7 .vdiv span { opacity: 0; }
+  html.b7 .view, html.b7 .corner .ic, html.b7 #tools .ic, html.b7 #tools .ring, html.b7 #sw button, html.b7 #chips i, html.b7 #desc input, html.b7 #desc textarea, html.b7 #descb { border-radius: 0; }
+  html.b7 #work .whead { position: relative; }
+  html.b7 #work .whead:has(+ .view:not([hidden]))::before, html.b7 #work .whead:has(+ .view:not([hidden]))::after { content: ""; position: absolute; left: 0; right: 0; pointer-events: none; }
+  html.b7 #work .whead:has(+ .view:not([hidden]))::before { bottom: -6px; border-top: var(--rth) solid var(--rule); }   /* the line above the picture, with 2 px of air as in a row: the picture begins 8 px under its head */
+  html.b7 #work .whead:has(+ .view:not([hidden]))::after { top: calc(100% + 8px); aspect-ratio: 16 / 9; box-sizing: content-box; padding-bottom: 2px; border-bottom: var(--rth) solid var(--rule); }   /* the line below it: a box as large as the picture, with 2 px of air and the line under it */
+  html.b7 #work .whead > * { margin-top: calc(-1 * var(--th)); }   /* the tabs' strip ends with the head and stands up into the room above it, so the picture stays where it was; the words in the three heads go up with it and stay on one line */
+  html.b7 .whead .tab { height: calc(26px - var(--th)); border-radius: 0; }
+  html.b7 .whead .tab:hover { background: var(--hover); }
+  html.b7 .whead .tab.on { background: var(--dark); color: var(--acc); }
+  html.b7 .corner { top: 0; right: 0; gap: 0; }
+  html.b7 #tools .ring { border: 0; }
+  html.b7 #tools .ring:hover { background: var(--hover); }
+  html.b7 #tools .ic.on { background: var(--dark); color: var(--acc); }
+  html.b7 #mid .ring { height: calc(28px + 2 * var(--th)); border: 0; border-top: var(--th) solid var(--rule); border-bottom: var(--th) solid var(--rule); border-radius: 0; background: none; }
+  html.b7 #mid .ring:hover { background: var(--hover); }
+  html.b7 #mid .ring.on { background: var(--dark); }   /* Live is on: a little darker, and its dot in copper */
+  html.b7 .note, html.b7 .note > img, html.b7 #bin .cnt, html.b7 #ghost { border-radius: 0; }
+  html.b7 .note.sel { box-shadow: 0 1px 4px #00000059; }   /* the selected sheet: a copper line above and below it, like the selected shot */
+  html.b7 .note.sel::before { content: ""; position: absolute; left: 0; right: 0; top: -4px; bottom: -4px; border-top: 2px solid var(--acc); border-bottom: 2px solid var(--acc); pointer-events: none; }
 </style>
 <script>
 /* Colours of the board, applied before anything is drawn: a built-in set by its name, or one of your own sets.
@@ -482,47 +581,56 @@ const B2C = (() => {
 })();
 { const k = localStorage.getItem("b2Colours"), o = k ? B2C.own().find(s => s.key === k) : null;   // Paper, or a set of your own; a choice that is no longer there falls back to Charcoal and copper
   if (k === "paper" || o) { document.documentElement.dataset.colours = k; if (o) B2C.apply(o.c); } }
+if (localStorage.getItem("b2Look") !== "round") document.documentElement.classList.add("b7");   // the lines look; "round" is the look as it was before
 </script>
 </head>
 <body>
 <header id="top">
   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true" style="color: var(--acc)"><rect x="2.5" y="5.5" width="19" height="13" rx="1.5"></rect><path d="M9 5.5v13M15 5.5v13"></path></svg>
   <button class="txt" id="proj" title="Projects: open another film, or start a new one"><span id="projname">…</span><svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5"></path></svg></button>
+  <span id="saved">saved</span>
   <span class="sp"></span>
-  <nav id="tabs" aria-label="View" style="display: flex; gap: 2px"><button class="tab on" data-v="board">Board</button><button class="tab" data-v="script" title="The film's story, shot by shot, with its cast and its looks">Script</button><button class="tab" data-v="music" title="The film's music: its track and tempo, and making music in parts">Music</button></nav>
-  <span class="sp"></span>
+  <nav id="tabs" aria-label="View"><button class="tab on" data-v="board">Board</button><button class="tab" data-v="script" title="The film's story, shot by shot, with its cast and its looks">Script</button><button class="tab" data-v="music" title="The film's music: its track and tempo, and making music in parts">Music</button></nav>
+  <span id="status" role="status">
+    <svg id="spin" hidden width="14" height="14" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="14" fill="none" style="stroke: var(--track)" stroke-width="5"></circle><circle cx="18" cy="18" r="14" fill="none" style="stroke: var(--run)" stroke-width="5" stroke-dasharray="30 88"></circle></svg>
+    <span id="say"><span id="msg"></span><svg id="sayx" width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><path d="M2 2l6 6M8 2 2 8"></path></svg></span>
+  </span>
   <button class="txt" id="eng" title="ComfyUI">
     <svg width="22" height="22" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="14" fill="none" style="stroke: var(--track)" stroke-width="4"></circle><circle id="engarc" cx="18" cy="18" r="14" fill="none" style="stroke: var(--arc)" stroke-width="4" stroke-dasharray="0 88" transform="rotate(-90 18 18)"></circle></svg>
     <span id="engtxt">ComfyUI</span>
   </button>
+  <span class="grp">
   <button class="ring" id="expb" aria-label="Export" title="Export: video, After Effects, contact sheet, audio plan, and the storyboard's frame rate"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4M8 8l4-4 4 4M5 14v5h14v-5"></path></svg></button>
-  <button class="ring" id="colb" aria-label="Colours of the board" title="Colours of the board"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.5"></circle><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"></path></svg></button>
+  <button class="ring" id="colb" aria-label="Colours and style of the board" title="Colours and style of the board"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.5"></circle><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"></path></svg></button>
   <a class="ring" href="/setup" aria-label="Setup" title="Setup"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"></path><circle cx="16" cy="7" r="2"></circle><circle cx="10" cy="17" r="2"></circle></svg></a>
   <button class="ring" id="fullb" aria-label="Fullscreen" title="Fullscreen"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path id="fullp" d="M8 4H6a2 2 0 0 0-2 2v2M20 8V6a2 2 0 0 0-2-2h-2M4 16v2a2 2 0 0 0 2 2h2M16 20h2a2 2 0 0 0 2-2v-2"></path></svg></button>
+  <button class="ring" id="keysb" aria-label="Keys" title="Keys (F1)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.2 9.2a2.8 2.8 0 1 1 3.9 2.6c-.7.3-1.1.9-1.1 1.6v.8"></path><circle cx="12" cy="17.4" r=".6" fill="currentColor"></circle></svg></button>
+  </span>
 </header>
 
 <section id="panel" aria-label="Board">
   <div id="movie">
     <div id="mbar">
+      <span class="grp">
       <button class="txt" id="zoomb" hidden title="Back to the whole film (Esc)"></button>
       <button class="txt" id="unsplitb" hidden title="Make this one plain shot again. It keeps the picture of frame a; the other frames' pictures go to the bin. Ctrl+Z takes it back.">Unsplit</button>
       <button class="txt" id="drawfb" hidden title="Let the model draw the frames after the first: you show where the figure is in the last frame, and it is drawn at stepped places in between. What is on those frames goes to the bin.">Draw frames…</button>
+      </span>
+      <span class="grp">
       <button class="ring sm" id="prev" aria-label="Previous shot" title="Previous shot (←)"><svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 5h2v14H6zM20 5v14L9 12z"></path></svg></button>
       <button class="ring" id="play" aria-label="Play" title="Play (Space)"></button>
       <button class="ring sm" id="next" aria-label="Next shot" title="Next shot (→)"><svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16 5h2v14h-2zM4 5v14l11-7z"></path></svg></button>
-      <span id="clock">0.00</span><span id="total"></span>
-      <button class="txt" id="loopb" hidden aria-pressed="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m17 2 4 4-4 4"></path><path d="M3 11v-1a4 4 0 0 1 4-4h14"></path><path d="m7 22-4-4 4-4"></path><path d="M21 13v1a4 4 0 0 1-4 4H3"></path></svg>Loop</button>
-      <span class="sp"></span>
-      <span id="status" role="status" title="Progress, errors, how long a result took, and what Ctrl+Z would take back">
-        <svg id="spin" hidden width="14" height="14" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="14" fill="none" style="stroke: var(--track)" stroke-width="5"></circle><circle cx="18" cy="18" r="14" fill="none" style="stroke: var(--run)" stroke-width="5" stroke-dasharray="30 88"></circle></svg>
-        <span id="msg"></span><i aria-hidden="true"></i><span id="saved">saved</span>
       </span>
+      <span id="clock">0.00</span><span id="total"></span>
+      <span class="grp"><button class="txt" id="loopb" hidden aria-pressed="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m17 2 4 4-4 4"></path><path d="M3 11v-1a4 4 0 0 1 4-4h14"></path><path d="m7 22-4-4 4-4"></path><path d="M21 13v1a4 4 0 0 1-4 4H3"></path></svg>Loop</button></span>
       <span class="sp"></span>
-      <button class="txt" id="restb" hidden></button>
+      <span class="grp"><button class="txt" id="restb" hidden></button></span>
+      <span class="grp">
       <button class="ring sm" id="zout" aria-label="Zoom out" title="Zoom out (−, or Ctrl+wheel over the film)"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M5 12h14"></path></svg></button>
       <button class="txt" id="zfit" title="How much of the film the track shows. Click to see all of it (0). Ctrl+wheel over the film zooms where the pointer is, Shift+wheel moves along."></button>
       <button class="ring sm" id="zin" aria-label="Zoom in" title="Zoom in (+, or Ctrl+wheel over the film)"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></button>
-      <button class="txt" id="snap" title="What a dragged cut snaps to: bars, beats, or nothing. Click to change. Hold Alt while dragging for no snap."></button>
+      </span>
+      <span class="grp"><button class="txt" id="snap" title="What a dragged cut snaps to: bars, beats, or nothing. Click to change. Hold Alt while dragging for no snap."></button></span>
     </div>
     <div id="tl">
       <span></span><div id="ruler" class="trk"></div>
@@ -533,10 +641,10 @@ const B2C = (() => {
       <div id="head"></div>
     </div>
   </div>
-  <div class="hdiv" id="hdiv" role="separator" aria-orientation="horizontal" title="Drag to make the film rows taller or flatter"><span></span></div>
+  <div class="hdiv" id="hdiv" role="separator" aria-orientation="horizontal" title="Drag to make the open row taller or flatter"><span></span></div>
   <div id="work">
     <section id="wmovie" aria-label="Film at the playhead">
-      <div class="whead"><span class="lbl">Film</span><span class="sp"></span><span id="mlabel" class="dimtxt"></span></div>
+      <div class="whead"><span class="lbl" title="The film at the playhead. Drag its picture onto the wall or into the film: it becomes a new sheet.">Film</span><span class="sp"></span><span id="mlabel" class="dimtxt"></span></div>
       <div class="view" id="mview"><img id="mimg" alt="" hidden><img id="mimg2" alt="" hidden><div class="none" id="mnone">nothing here yet</div></div>
     </section>
     <div class="vdiv" id="vdiv1" role="separator" aria-orientation="vertical" title="Drag to resize"><span></span></div>
@@ -554,7 +662,7 @@ const B2C = (() => {
         <button class="ic" id="undob" aria-label="Undo" title="Undo (Ctrl+Z)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M9 14 4 9l5-5"></path><path d="M4 9h10a6 6 0 0 1 0 12h-3"></path></svg></button>
       </div>
       <div id="dmain">
-        <div class="whead"><button class="tab on" id="tdraw">Sketch</button><button class="tab" id="tdesc" title="What this shot or sheet shows. The text goes to the model together with the picture.">Description</button><span class="sp"></span><span id="dnote" class="dimtxt"></span></div>
+        <div class="whead"><span class="grp"><button class="tab on" id="tdraw">Sketch</button><button class="tab" id="tdesc" title="What this shot or sheet shows. The text goes to the model together with the picture.">Description</button></span><span class="sp"></span><span id="dnote" class="dimtxt"></span></div>
         <div class="view" id="padwrap">
           <canvas id="pad" width="1024" height="576"></canvas><img id="onion" alt="" hidden><img id="lines" alt="" hidden><div id="guides" hidden></div>
           <div class="corner">
@@ -598,7 +706,7 @@ const B2C = (() => {
 </section>
 <section id="vscript" hidden aria-label="Script">
   <section id="story" class="sbox" aria-label="Story">
-    <div class="shead2"><span class="lbl">Story</span><span id="scount" class="dimtxt"></span><span class="sp"></span><span id="sstat" class="dimtxt" role="status"></span><span id="ssaved" class="dimtxt"></span></div>
+    <div class="shead2"><span class="lbl">Story</span><span id="scount" class="dimtxt"></span><span class="sp"></span><span id="sstat" class="dimtxt" role="status"></span></div>
     <div id="slist"></div>
   </section>
   <aside id="sside">
@@ -616,7 +724,7 @@ const B2C = (() => {
 </section>
 <section id="vmusic" hidden aria-label="Music">
   <section id="mmain" class="sbox" aria-label="Music">
-    <div class="shead2"><span class="lbl">Music</span><span id="mcount" class="dimtxt"></span><span class="sp"></span><span id="mstat" class="dimtxt" role="status"></span><span class="dimtxt">Snap to</span><div class="mseg" role="group" aria-label="Snap to"><button id="msnapc" title="A clip starts and ends on a cut between two shots">Cuts</button><button id="msnapb" title="A clip starts and ends on any bar line">Bars</button></div><span id="msaved" class="dimtxt"></span><span id="mtime"></span><button class="ring sm" id="mhome" aria-label="Back to the start of the film" title="Back to the start of the film (Home)"></button><button class="ring sm" id="mplay" aria-label="Play the film's music" title="Play the film's music (Space). Click the music's time line to start somewhere else."></button></div>
+    <div class="shead2"><span class="lbl">Music</span><span id="mcount" class="dimtxt"></span><span class="sp"></span><span id="mstat" class="dimtxt" role="status"></span><span class="dimtxt">Snap to</span><div class="mseg" role="group" aria-label="Snap to"><button id="msnapc" title="A clip starts and ends on a cut between two shots">Cuts</button><button id="msnapb" title="A clip starts and ends on any bar line">Bars</button></div><span id="mtime"></span><button class="ring sm" id="mhome" aria-label="Back to the start of the film" title="Back to the start of the film (Home)"></button><button class="ring sm" id="mplay" aria-label="Play the film's music" title="Play the film's music (Space). Click the music's time line to start somewhere else."></button></div>
     <div class="mtl"><div class="mlabs" id="mlabs"></div><div id="mtracks" title="Click to listen from there. Drag a clip to move it; double-click it to go to its part"></div></div>
     <div id="mparts"></div>
   </section>
@@ -652,7 +760,7 @@ const PLAY = '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor
 const PAUSE = '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"></path></svg>';
 const PLUS = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>';
 const BALL = '<svg width="60" height="57" viewBox="0 0 1690 1600" aria-hidden="true"><g fill="none" style="stroke: var(--paper, var(--text))" stroke-width="44" stroke-linejoin="miter" stroke-miterlimit="8"><path d="M577 738 45 740l673 318"></path><path d="M838 640 647 607l-82 183 104 176"></path><path d="M727 782 1075 388l165 392-160 82"></path><path d="M1153 527 1518 60l-75 882"></path><path d="M1300 900l348 137-360 538-143-310"></path><path d="M622 1155 940 1422l362-297"></path><path d="M510 970 350 1192l330 283 140-123"></path></g></svg>';   // the bin: a crumpled sheet, drawn in broken lines like a sketch
-let board = null, files = {}, looks = {}, phase = "drawing";   // looks: name -> sentence, what a new colour row can start from
+let board = null, files = {}, looks = {}, phase = "drawing", tall = "drawing";   // looks: name -> sentence, what a new colour row can start from. phase: the sketch or colour row that is drawn in. tall: the row that is open, or null (see "rows open and close")
 let renders = {}, rfolders = [], peek = null;   // renders: shot id -> row key -> what a render row shows there, a file of the shot's folder. rfolders: folder names the shots already have. peek: the render frame that was clicked, { id: its shot, key: its row }
 let canRender = true;                    // false while the board's server is one from before render rows: it would drop such a row when it saves
 let cur = { card: null, shot: null };    // what the drawing board shows: a card, and the frame it sits in (or an empty frame)
@@ -702,17 +810,17 @@ const onTrack = time => (time - vstart()) / vspan();   // where a time sits on t
 const xToTime = x => { const r = $("ruler").getBoundingClientRect(); return vstart() + (x - r.left) / r.width * vspan(); };
 const tc = v => { v = Math.round(v * 100) / 100; if (v < 60) return fmt(v) + " s"; const m = Math.floor(v / 60), r = v - m * 60; return (m >= 60 ? Math.floor(m / 60) + ":" + String(m % 60).padStart(2, "0") : m) + ":" + (r < 10 ? "0" : "") + fmt(r); };
 
-/* ---------- status: one line for progress, errors and what can be taken back ---------- */
-const HINT = "Space plays · click a frame or a sheet to draw on it · double-click a shot for its frames · S splits a frame on the beat · drag sheets into the film · Ctrl+Z takes back";
-const HINT2 = "Click an empty frame and the model colours its sketch · paint on a frame and Live works your colours in · drag the result into the row";
-let sayTimer = null, boardDirty = false, padDirty = false, inFlight = 0;
+/* ---------- status: one line beside ComfyUI for progress, errors and what can be taken back ---------- */
+let sayTimer = null, fadeTimer = null, boardDirty = false, padDirty = false, inFlight = 0;
 function say(text, kind) {
-  clearTimeout(sayTimer);
-  $("msg").textContent = $("msg").title = text || (board && colouring() ? HINT2 : HINT);
-  $("status").classList.toggle("err", kind === "err"); $("spin").hidden = kind !== "busy";
-  if (text && kind !== "busy") sayTimer = setTimeout(() => say(""), kind === "err" ? 15000 : 7000);
+  clearTimeout(sayTimer); clearTimeout(fadeTimer);
+  const m = $("msg"), s = $("say"), err = kind === "err" && !!text;
+  m.textContent = text || ""; m.title = err ? text + " · Click to close" : text || "";   // with nothing to say the line stays empty: the keys are behind the ? ring (F1)
+  s.classList.remove("fade"); $("status").classList.toggle("err", err); $("spin").hidden = kind !== "busy";
+  if (text && kind !== "busy") { const ms = err ? 15000 : 7000; fadeTimer = setTimeout(() => s.classList.add("fade"), ms - 900); sayTimer = setTimeout(() => say(""), ms); }   // it fades, then goes
 }
-function mark() { $("saved").textContent = $("ssaved").textContent = $("msaved").textContent = boardDirty || padDirty || inFlight ? "saving…" : "saved"; }   // the Script and Music tabs show it too
+$("say").onclick = () => { if ($("status").classList.contains("err")) say(""); };   // an error also goes with a click
+function mark() { $("saved").textContent = boardDirty || padDirty || inFlight ? "saving…" : "saved"; }   // beside the film's name, in all three tabs
 
 /* ---------- server ---------- */
 let root = "";   // the folder of the film on this page. It goes along with all the page writes: if another project has been opened since, the server takes nothing more from this page
@@ -878,7 +986,7 @@ async function zoomOut() {
   cur = { card: s.cards[phase] || null, shot: s.id }; monKey = ""; zoomUI(); layout(); wallDraw(); loadPad(); say("");
 }
 
-/* ---------- phases: the sketch row, then one row per colour look. The phase is the row of the frame you clicked. ----------
+/* ---------- phases: the sketch row, then one row per colour look. The phase is the sketch or colour row that was opened last. ----------
    Rows have short, general names: "Sketch" (the server keeps calling the first row "drawing" inside), "Colour", "Colour 2"
    or a name of your own. How a row is painted is its look, shown on hover and under the model button, never its name. */
 const rowName = r => r.type === "drawing" ? "Sketch" : r.name;
@@ -889,6 +997,35 @@ const ver = id => files[id] ? (files[id].url.match(/[?&]v=(\d+)/) || [])[1] || "
 const srcOf = s => s && s.cards.drawing && files[s.cards.drawing] ? s.cards.drawing + "@" + ver(s.cards.drawing) : "";   // "this shot's drawing as it is now"
 function isStale(s, id) { const c = board.cards[id], d = s.cards.drawing; return !!(c && c.src && d && files[d] && c.src !== d + "@" + ver(d)); }   // a colour frame made from another drawing, or from an earlier state of this one
 function setPhase(key) { if (key === phase) return; phase = key; result = null; showResult(); phaseUI(); }
+/* ---------- rows open and close ----------
+   A click on a row's name opens it: the row stands tall, the shots' tools sit on it (cuts, blends, duplicate, the + on a
+   beat), and a sketch or colour row is then the row that is drawn in. A click on a frame only picks its shot. A click
+   on the name of the open row closes it: a line with no pictures, left out of the film (r.on === false), and the row
+   that was open before it is open again. A closed row opens with a click on its name. A render row can be open too: it
+   is looked at, and drawing goes on in the sketch or colour row that was open last. The line under a row sets its
+   height: one height for whichever row is open, and for every other row a height of its own. */
+let tallWas = [];                        // the rows that were open before, the last one at the end
+const rowOn = r => !!r && r.on !== false;   // it shows its frames and plays in the film; a closed row does neither
+const rowHs = (() => { try { const o = JSON.parse(localStorage.getItem("b2RowHs") || "{}"); return o && typeof o === "object" ? o : {}; } catch (e) { return {}; } })();   // row key -> the height it was given with the line under it, in px; kept in this browser
+async function drawIn(key) {             // another row is drawn in: its tools, its wall, and its picture of the picked shot (or of the shot under the playhead)
+  if (phase === key) return;
+  await flushPad(); const s = curShot() || seq()[shotAt(clamp(t, 0, total() - 1e-4))];
+  cur = { card: s ? s.cards[key] || null : null, shot: s ? s.id : null }; setPhase(key); loadPad();
+}
+async function openTall(key) {           // only the view changes, nothing in the film
+  const r = rowOf(key); if (!r || tall === key) return;
+  if (tall) tallWas = tallWas.filter(k => k !== tall && k !== key).concat(tall).slice(-8);
+  tall = key; if (!isRender(r)) await drawIn(key);
+}
+async function closeTall() {             // the open row was closed: the row that was open before it is open again, else the nearest one that still shows, the one above first
+  const near = i => board.rows.slice(0, i).reverse().concat(board.rows.slice(i + 1)), i = board.rows.findIndex(r => r.key === tall); tall = null;
+  const next = tallWas.map(rowOf).filter(rowOn).pop() || near(i).find(rowOn);
+  if (next) { tallWas = tallWas.filter(k => k !== next.key); await openTall(next.key); }
+  if (!rowOn(rowOf(phase))) {              // drawing goes on in a row that shows: the nearest sketch or colour row
+    const c = near(board.rows.findIndex(r => r.key === phase)).find(r => rowOn(r) && !isRender(r)); if (c) await drawIn(c.key);
+  }
+}
+const cellOf = i => document.querySelector('#rows .row.tall .cell[data-i="' + i + '"]') || document.querySelector('#rows .row[data-row="' + phase + '"] .cell[data-i="' + i + '"]') || document.querySelector('#rows .cell[data-i="' + i + '"]');   // a shot's frame on the track: in the open row, if one is open
 function phaseLabels() {                 // the words that name the phase and its row
   const col = colouring(), r = phaseRow();
   $("tdraw").textContent = rowName(r); $("wdraw").setAttribute("aria-label", rowName(r));
@@ -909,13 +1046,15 @@ function removeRow(key) {                // a colour row and every picture in it
   for (const s of board.shots) for (const f of s.beats || [s]) delete f.cards[key];
   for (const id in board.cards) if (board.cards[id].row === key) delete board.cards[id];
   board.wall = board.wall.filter(id => board.cards[id]); board.bin = board.bin.filter(id => board.cards[id]); board.rows = board.rows.filter(r => r.key !== key);
-  if (phase === key) { cur = { card: null, shot: cur.shot }; setPhase("drawing"); }
+  if (phase === key) { const c = board.rows.find(r => rowOn(r) && !isRender(r)); cur = { card: null, shot: cur.shot }; setPhase(c ? c.key : "drawing"); }   // drawing goes on in the first sketch or colour row that shows
+  tallWas = tallWas.filter(k => k !== key); if (tall === key) tall = rowOn(rowOf(phase)) ? phase : (board.rows.find(rowOn) || { key: null }).key;   // the open row is gone: the row that is drawn in is open, else the first that shows
 }
 function addRow(name, look, style) {
   style = style.trim().replace(/\s+/g, " "); name = name.trim().slice(0, 40) || colourName();
   if (!style) return say("Write how this row is painted, or pick a look.", "err");
   let key = name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 30) || "row"; while (board.rows.some(r => r.key === key)) key += "2";
   closePop(); remember(); board.rows.push({ key, name, type: "colour", look: (look || name).slice(0, 60), style: style.slice(0, 600), on: true });
+  if (tall) tallWas = tallWas.filter(k => k !== tall).concat(tall).slice(-8); tall = key;   // a new row is open at once
   cur = { card: null, shot: cur.shot }; setPhase(key); after("Row " + name + " added: click one of its frames, or use Colour the rest"); loadPad();
 }
 /* A render row shows what another program made: for every shot the newest picture or clip in the film's folder
@@ -1058,7 +1197,7 @@ async function renderClick(src) {        // a click on a frame of a render row. 
 /* ---------- undo for the board: the state is remembered before each change; pictures are never deleted ---------- */
 let bundo = [], lastEdit = "draw", held = null;
 function remember() {
-  bundo.push({ b: JSON.stringify(board), cur: { card: cur.card, shot: cur.shot }, phase, zoom }); if (bundo.length > 40) bundo.shift(); lastEdit = "board";
+  bundo.push({ b: JSON.stringify(board), cur: { card: cur.card, shot: cur.shot }, phase, tall, zoom }); if (bundo.length > 40) bundo.shift(); lastEdit = "board";
   const i = shotAt(Math.min(t, total() - 1e-4)); held = { id: seq()[i].id, off: t - starts()[i] };
 }
 async function boardUndo() {
@@ -1067,6 +1206,7 @@ async function boardUndo() {
   board = JSON.parse(u.b); zoom = u.zoom || null; norm(); cur = u.cur; if (!bundo.length) lastEdit = "draw";
   const ph = board.rows.some(r => r.key === u.phase) ? u.phase : "drawing";   // back in the phase, and in or out of the shot, the change was made in
   if (ph !== phase) { phase = ph; result = null; showResult(); phaseUI(); } else phaseLabels();
+  tall = rowOn(rowOf(u.tall)) ? u.tall : null;   // and the row that was open then
   t = target = clamp(at - zoomAt(), 0, total()); monKey = ""; zoomUI(); layout(); wallDraw(); loadPad(); saveBoard(true); say("Taken back.");
 }
 
@@ -1076,32 +1216,43 @@ function layout() {
   if (drag) { redraw = true; return; }
   const frames = seq(); rule();
   const box = $("rows"); box.textContent = "";
+  const top = board.rows.find(rowOn);    // the shots' names stand on the first row that shows its frames
+  const nameTag = (c, s) => { const l = el("span", "nm"); l.textContent = s.name; c.append(l); };
+  const count = (c, s) => { const n = el("span", "beats"); n.textContent = s.beats.length; c.append(n); };   // how many frames a shot has inside
+  const dupBtn = (c, s, i) => {            // on a frame of the open row, when the pointer is over it: the same once more, right after it
+    const d = el("button", "dup"); d.innerHTML = DUP; d.title = "Duplicate: " + (zoom ? "this frame" : "this shot") + " once more, right after it (Ctrl+D)"; d.setAttribute("aria-label", "Duplicate " + (zoom ? "frame " : "") + s.name);
+    d.addEventListener("pointerdown", e => e.stopPropagation()); d.onclick = e => { e.stopPropagation(); dupShot(i); }; c.append(d);
+  };
   for (const r of board.rows) {
-    const nm = el("button", "rname" + (r.on === false ? " off" : "") + (r.key === phase ? " cur" : "")); nm.textContent = rowName(r); nm.setAttribute("aria-pressed", String(r.on !== false));
-    nm.title = (r.type === "colour" && r.look ? "Look: " + r.look + ". " : "") + (isRender(r) ? "Shows the newest picture or clip in each shot's folder, shots/<shot>/" + r.key + ". " : "") + (r.on === false ? "Left out of the film. Click the name to bring the row back." : "This row plays in the film. Click the name to leave it out.") + (r.key === "drawing" ? "" : " Drag the name onto the bin to remove the row.");
+    const off = !rowOn(r), open = !off && r.key === tall;   // closed: a line, left out of the film. open: tall, with the shots' tools on it
+    const nm = el("button", "rname" + (off ? " off" : "") + (open ? " cur" : "")); nm.textContent = rowName(r); nm.setAttribute("aria-pressed", String(!off));
+    nm.title = (r.type === "colour" && r.look ? "Look: " + r.look + ". " : "") + (isRender(r) ? "Shows the newest picture or clip in each shot's folder, shots/<shot>/" + r.key + ". " : "")
+      + (off ? "Closed: this row is left out of the film. Click the name to open it again." : open ? "This row is open. Click the name to close it: it is then left out of the film." : "Click the name to open this row.")
+      + (r.key === "drawing" ? "" : " Drag the name onto the bin to remove the row.");
     nm.addEventListener("pointerdown", e => press(e, { kind: "row", key: r.key }));
     nm.addEventListener("click", e => { if (e.detail === 0) clicked({ kind: "row", key: r.key }); });   // Enter or Space on the focused name
-    const row = el("div", "trk row" + (r.key === phase ? " tall" : "") + (r.on === false ? " off" : "") + (isRender(r) ? " render" : "")); row.dataset.row = r.key;
+    const row = el("div", "trk row" + (open ? " tall" : "") + (off ? " closed" : "") + (isRender(r) ? " render" : "")); row.dataset.row = r.key;
+    if (off) { box.append(nm, row); continue; }
+    if (!open && !zoom && rowHs[r.key]) row.style.height = "calc(" + rowHs[r.key] + "px + var(--rowx, 0px))";   // a height of its own, set with the line under it; --rowx: what the lines look adds around the pictures
     if (isRender(r)) (zoom ? [zoomed()] : frames).forEach((p, i) => {   // a render belongs to a whole shot: one frame per shot, and inside a shot one frame across it
-      const c = el("div", "cell"); c.dataset.i = i; c.id = "rc-" + r.key + "-" + i; if (zoom) c.dataset.all = "1";
-      renderCell(c, p, r); c.addEventListener("pointerdown", e => press(e, { kind: "cell", i, row: r.key })); row.append(c);
+      const c = el("div", "cell" + (open && !zoom && cur.shot === p.id ? " sel" : "")); c.dataset.i = i; c.id = "rc-" + r.key + "-" + i; if (zoom) c.dataset.all = "1";
+      renderCell(c, p, r);
+      if (!zoom) { if (r === top) nameTag(c, p); if (open) { if (p.beats) count(c, p); dupBtn(c, p, i); } }
+      c.addEventListener("pointerdown", e => press(e, { kind: "cell", i, row: r.key })); row.append(c);
     });
     else frames.forEach((s, i) => {
-      const id = s.cards[r.key], has = id && files[id], c = el("div", "cell" + (has ? "" : " empty") + (cur.shot === s.id && r.key === phase ? " sel" : "") + (has && r.key !== "drawing" && isStale(s, id) ? " stale" : "")); c.dataset.i = i;
+      const id = s.cards[r.key], has = id && files[id], c = el("div", "cell" + (has ? "" : " empty") + (cur.shot === s.id && (open || r.key === phase) ? " sel" : "") + (has && r.key !== "drawing" && isStale(s, id) ? " stale" : "")); c.dataset.i = i;
       if (has) c.style.backgroundImage = 'url("' + files[id].url + '")';
       if (s.beats) {                         // a shot with frames inside: fine lines where they change, and how many there are
         let a = 0; for (const b of s.beats.slice(0, -1)) { a += b.dur; const tk = el("i", "tick"); tk.style.left = (a / s.dur * 100) + "%"; c.append(tk); }
-        if (r.key === phase) { const n = el("span", "beats"); n.textContent = s.beats.length; c.append(n); }
+        if (open) count(c, s);
       }
-      if (r.key === "drawing") { const l = el("span", "nm"); l.textContent = s.name; c.append(l); }
-      if (r.key === phase) {                 // on the frame itself, when the pointer is over it: the same once more, right after it
-        const d = el("button", "dup"); d.innerHTML = DUP; d.title = "Duplicate: " + (zoom ? "this frame" : "this shot") + " once more, right after it (Ctrl+D)"; d.setAttribute("aria-label", "Duplicate " + (zoom ? "frame " : "") + s.name);
-        d.addEventListener("pointerdown", e => e.stopPropagation()); d.onclick = e => { e.stopPropagation(); dupShot(i); }; c.append(d);
-      }
+      if (r === top) nameTag(c, s);
+      if (open) dupBtn(c, s, i);
       c.addEventListener("pointerdown", e => press(e, { kind: "cell", i, row: r.key }));
       row.append(c);
     });
-    if (r.key === phase) {
+    if (open) {
       frames.forEach((s, i) => {
         if (zoom && i === frames.length - 1) return;   // a shot's own length is set in the film, not from inside
         const h = el("div", "cut"); h.dataset.i = i; h.title = i < frames.length - 1 ? "Drag: one gets longer, the next shorter" + (zoom ? " · double-click: the two frames become one" : "") : "Drag: the end of the film";
@@ -1117,8 +1268,8 @@ function layout() {
         const i0 = board.shots.findIndex(s => s.id === zoom), l = leads();
         for (const [p, side, d] of [[board.shots[i0 - 1], "in", l[0]], [board.shots[i0 + 1], "out", l[1]]]) {
           if (!p || d <= 0) continue;
-          const f = p.beats ? p.beats[side === "in" ? p.beats.length - 1 : 0] : p, id = f.cards[r.key], has = id && files[id], n = el("div", "nbr" + (has ? "" : " empty")); n.dataset.side = side;
-          if (has) n.style.backgroundImage = 'url("' + files[id].url + '")';
+          const f = p.beats ? p.beats[side === "in" ? p.beats.length - 1 : 0] : p, x = isRender(r) ? renderOf(p, r.key) : null, id = f.cards[r.key], pic = x ? thumbOf(x) : id && files[id] ? files[id].url : "", n = el("div", "nbr" + (pic ? "" : " empty")); n.dataset.side = side;
+          if (pic) n.style.backgroundImage = 'url("' + pic + '")';
           const nmk = el("span", "nm"); nmk.textContent = p.name; n.append(nmk); row.append(n);
         }
       }
@@ -1134,6 +1285,7 @@ function layout() {
       }
       const ins = el("div"); ins.id = "ins"; ins.hidden = true; row.append(ins);
     }
+    const line = el("div", "rdiv"); line.title = "Drag to make this row taller or flatter"; rowLine(line, r.key); row.append(line);
     box.append(nm, row);
   }
   if (board.rows.length < 12) { const add = el("button", "rname add"); add.id = "rowadd"; add.textContent = "+ Row"; add.title = "Add a row: another colour look for the film, or a row that shows renders"; add.onclick = () => rowPop(add); box.append(add, el("span")); }
@@ -1502,14 +1654,14 @@ function step(d) {                       // to the frame before or after the pla
 $("prev").onclick = () => { if (board) step(-1); }; $("next").onclick = () => { if (board) step(1); };
 
 /* ---------- selecting: the drawing board shows whatever was clicked ---------- */
-async function select(sel, jump) {
+async function select(sel, jump, quiet) {   // quiet: Live does not colour an empty frame by itself
   await flushPad(); cur = sel;
   if (jump && sel.shot) { const i = seq().findIndex(s => s.id === sel.shot); if (i >= 0) seek(starts()[i], true); }
-  loadPad(true); layout(); wallDraw();
+  loadPad(!quiet); layout(); wallDraw();
 }
 
 /* ---------- pressing, clicking and dragging cards ----------
-   A press on a frame, a sketch or the result may become a drag once the pointer has moved a little. While dragging, a
+   A press on a frame, a sketch, the result or the Film window's picture may become a drag once the pointer has moved a little. While dragging, a
    small copy follows the pointer and the place it would land in is marked: a frame (it is replaced, and the old one
    falls onto the wall), a cut between two frames (a new shot), the wall, or the bin. */
 function press(e, src) {
@@ -1525,12 +1677,13 @@ addEventListener("pointermove", e => {
 addEventListener("pointerup", e => { if (!pend) return; const p = pend; pend = null; if (p.moved) dragEnd(e); else clicked(p.src); });
 addEventListener("pointercancel", () => { if (pend && pend.moved) dragOver(); pend = null; });
 function dragStart(src) {
-  if (src.kind === "cell" && src.row !== phase) return false;
+  if (src.kind === "cell" && (src.row !== tall || zoom && isRender(rowOf(src.row)))) return false;   // shots are moved by the frames of the open row; inside a shot a render's one frame is no frame of its own
   if (src.kind === "row" && src.key === "drawing") return false;   // the drawing row stays
   let url = "";
   if (src.kind === "wall" || src.kind === "binned") url = files[src.id] ? files[src.id].url : "";
-  else if (src.kind === "cell") { const id = seq()[src.i].cards[phase]; url = id && files[id] ? files[id].url : ""; }
+  else if (src.kind === "cell") { const f = seq()[src.i], x = isRender(rowOf(src.row)) ? renderOf(f, src.row) : null, id = f.cards[src.row]; url = x ? thumbOf(x) : id && files[id] ? files[id].url : ""; }
   else if (src.kind === "result") url = result ? result.image : "";
+  else if (src.kind === "film") { url = src.image = filmGrab(); if (!url) return false; src.text = filmText(); }   // the picture as it shows at this moment
   const g = $("ghost"), r = src.kind === "row" ? board.rows.find(x => x.key === src.key) : null;   // a row's name is dragged as its word
   g.classList.toggle("word", !!r); g.textContent = r ? rowName(r) : ""; g.style.backgroundImage = url ? 'url("' + url + '")' : "none"; g.hidden = false;
   drag = { src }; document.body.classList.add("dragging");
@@ -1545,7 +1698,7 @@ function hit(e) {                        // where a drop at the pointer would la
   const tm = clamp(vstart() + (x - r.left) / r.width * vspan(), 0, total());
   if (drag.src.kind === "cell") {         // a shot that is moved always goes between two shots, wherever over the movie it is dropped
     if (y >= tl.top - 6 && y <= tl.bottom + 6) return { kind: "insert", at: nearestCut(tm) };
-  } else if (y >= r.top - 6 && y <= r.bottom + 6 && x >= r.left - 12 && x <= r.right + 12) {
+  } else if (rowOn(rowOf(phase)) && y >= r.top - 6 && y <= r.bottom + 6 && x >= r.left - 12 && x <= r.right + 12) {   // a closed row takes no sheet
     const i = shotAt(Math.min(tm, total() - 1e-4)), a = starts()[i], dur = seq()[i].dur, end = a + dur, edge = Math.min(16 / r.width * vspan(), dur * 0.25);
     if (tm - a < edge) return { kind: "insert", at: i };
     if (end - tm < edge) return { kind: "insert", at: i + 1 };
@@ -1582,7 +1735,7 @@ async function dragEnd(e) {
     await flushPad(); remember(); removeRow(src.key); return after("Row " + rowName(r) + " removed; " + (isRender(r) ? "its files stay in the shots' folders" : "its pictures stay on disk"));
   }
   if (src.kind === "cell") {
-    const s = seq()[src.i], id = s.cards[phase], nm = (zoom ? "Frame " : "") + s.name;
+    const s = seq()[src.i], id = src.row === phase ? s.cards[phase] : null, nm = (zoom ? "Frame " : "") + s.name;   // a render's frame has no sheet to take out
     if (h.kind === "bin") { if (!zoom && board.shots.length < 2) return say("The film needs at least one shot.", "err"); remember(); removeShot(src.i); msg = nm + " removed; its pictures are in the bin"; }
     else if (h.kind === "insert") { if (h.at === src.i || h.at === src.i + 1) return; remember(); moveShot(src.i, h.at); msg = nm + " moved"; }
     else if (h.kind === "wall") { if (!id) return; remember(); toWall(id, h.x, h.y); msg = "Taken out of " + nm.toLowerCase().replace(/^frame/, "frame"); }
@@ -1592,32 +1745,41 @@ async function dragEnd(e) {
     if (src.kind === "result") {
       if (h.kind === "bin") { result = null; showResult(); return say("Result thrown away."); }
       remember(); id = await keepResult(); if (!id) { bundo.pop(); return; }
+    } else if (src.kind === "film") {
+      if (h.kind === "bin") return;         // nothing was taken out of the film: there is nothing to throw away
+      remember(); id = await keepFilm(src); if (!id) { bundo.pop(); return; }
     } else if (src.kind === "binned" && h.kind === "bin") return;   // dropped back where it was
     else if (src.kind === "wall" && h.kind === "draw") return select({ card: id, shot: null });
     else remember();
     if (h.kind === "bin") { binCard(id); msg = "Into the bin: it stays there until you clean up"; }
     else if (h.kind === "replace") { putInShot(id, h.i); msg = "Put into " + (zoom ? "frame " : "") + seq()[h.i].name; }
     else if (h.kind === "insert") { insertShot(id, h.at); msg = zoom ? "A new frame in this shot" : "A new shot"; }
-    else { const p = h.kind === "wall" ? h : freeSpot(); toWall(id, p.x, p.y); msg = src.kind === "result" ? "Kept on the wall" : src.kind === "binned" ? "Back on the wall" : ""; }
+    else { const p = h.kind === "wall" ? h : freeSpot(); toWall(id, p.x, p.y); msg = src.kind === "result" ? "Kept on the wall" : src.kind === "binned" ? "Back on the wall" : src.kind === "film" ? "A new sheet from the Film window" : ""; }
     if (src.kind === "binned" && h.kind === "draw") { after(msg); return select({ card: id, shot: null }); }   // out of the bin and straight onto the drawing board
   }
   after(msg);
 }
 let lastCell = null;
 async function clicked(src) {
-  if (src.kind === "cell" && isRender(rowOf(src.row))) return renderClick(src);
+  if (src.kind === "film") return;        // a plain click in the Film window changes nothing: a render that was clicked stays in it
+  if (src.kind === "cell") {              // a double click on a frame, in any row, opens the shot: the frames of its action
+    const now = performance.now(), twice = lastCell && lastCell.i === src.i && lastCell.row === src.row && now - lastCell.t < 420; lastCell = { i: src.i, row: src.row, t: now };
+    if (twice && !zoom) { if (peek) { peek = null; monKey = ""; renderMarks(); } return openShot(src.i); }
+    if (isRender(rowOf(src.row))) return renderClick(src);
+  }
   if (peek) { peek = null; monKey = ""; renderMarks(); }   // the Film window shows the most finished row again
   if (src.kind === "wall") { board.wall = board.wall.filter(k => k !== src.id); board.wall.push(src.id); saveBoard(); select({ card: src.id, shot: null }); }
   else if (src.kind === "cell") {
-    const s = seq()[src.i], now = performance.now(), twice = lastCell && lastCell.i === src.i && lastCell.row === src.row && now - lastCell.t < 420; lastCell = { i: src.i, row: src.row, t: now };
-    if (twice && !zoom && src.row === phase) return openShot(src.i);   // a double click opens the shot: the frames of its action
-    if (src.row !== phase) { await flushPad(); setPhase(src.row); }   // the phase follows the frame you click
-    select({ card: s.cards[phase] || null, shot: s.id }, true);
+    const s = seq()[src.i];                // a frame only picks its shot: the row that is open stays open. Live colours an empty frame only when that frame itself was clicked
+    select({ card: s.cards[phase] || null, shot: s.id }, true, src.row !== phase);
   }
   else if (src.kind === "binned") { remember(); const p = freeSpot(); toWall(src.id, p.x, p.y); after("Back on the wall"); select({ card: src.id, shot: null }); }
-  else if (src.kind === "row") {           // a click on a row's name: in or out of the movie
-    const r = board.rows.find(x => x.key === src.key); if (!r) return;
-    remember(); r.on = r.on === false; after(rowName(r) + (r.on ? " plays in the film again" : " is left out of the film"));
+  else if (src.kind === "row") {           // a click on a row's name opens the row; on the open row's name it closes it (see "rows open and close")
+    const r = rowOf(src.key); if (!r) return;
+    await flushPad();
+    if (!rowOn(r)) { remember(); r.on = true; await openTall(r.key); after(rowName(r) + " is open again and plays in the film"); }
+    else if (tall !== r.key) { await openTall(r.key); layout(); wallDraw(); }
+    else { remember(); r.on = false; await closeTall(); after(rowName(r) + " is closed: it is left out of the film"); }
   }
 }
 
@@ -1976,7 +2138,7 @@ $("text").oninput = () => {
   saveBoard(); if (live) { clearTimeout(runTimer); runTimer = setTimeout(run, 900); }
 };
 $("text").addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); run(); } });
-$("sname").oninput = () => { const s = curShot(); if (!s || zoom) return; s.name = $("sname").value.slice(0, 60) || "Shot"; saveBoard(); const c = document.querySelector('#rows .row[data-row="drawing"] .cell[data-i="' + board.shots.indexOf(s) + '"] .nm'); if (c) c.textContent = s.name; };
+$("sname").oninput = () => { const s = curShot(); if (!s || zoom) return; s.name = $("sname").value.slice(0, 60) || "Shot"; saveBoard(); const c = document.querySelector('#rows .cell[data-i="' + board.shots.indexOf(s) + '"] > .nm'); if (c) c.textContent = s.name; };
 
 /* ---------- the model: lines and text in, a completed drawing out. The result is loose until it is dragged out. ---------- */
 const SIZES = { fast: [512, 288], normal: [768, 432], fine: [1024, 576] };
@@ -1996,7 +2158,7 @@ modelCap();
 function lookMenu(p) {                   // colouring: the row's name and the one sentence that says how it is painted
   const r = phaseRow(); p.style.width = "330px";
   const l1 = el("label"), s1 = el("span"), name = el("input"); s1.textContent = "Row"; name.type = "text"; name.maxLength = 40; name.value = r.name; l1.append(s1, name);
-  name.oninput = () => { r.name = name.value.trim().slice(0, 40) || "Colour"; saveBoard(); const n = document.querySelector("#rows .rname.cur"); if (n) n.textContent = rowName(r); phaseLabels(); };
+  name.oninput = () => { r.name = name.value.trim().slice(0, 40) || "Colour"; saveBoard(); const rw = document.querySelector('#rows .row[data-row="' + r.key + '"]'), n = rw && rw.previousElementSibling; if (n) n.textContent = rowName(r); phaseLabels(); };
   const cap = el("span", "lbl"); cap.textContent = "How this row is painted";
   const ta = el("textarea"); ta.rows = 6; ta.maxLength = 600; ta.value = r.style || ""; ta.setAttribute("aria-label", "How this row is painted"); ta.oninput = () => { r.style = ta.value.replace(/\s+/g, " ").trimStart(); saveBoard(); };
   const note = el("span", "dimtxt"); note.textContent = "One sentence for every shot of the row. The mood, light and colours of a single shot are in its Description.";
@@ -2040,7 +2202,7 @@ async function run() {
     else if (d) { path = "/api/v2/colour"; doing = "Colouring the sketch once more…"; src = srcOf(s); from = d; body = words; }
     else return say(c ? "Paint some colour on it first: then the model works your strokes in." : "Click a frame in the row, or paint on a new sheet.");
   }
-  if (!engRun) return say("ComfyUI is off: your work is saved, but nothing completes it. Start it with the ComfyUI button at the top.", "err");
+  if (!engRun) return;                    // ComfyUI is off: the empty Result says so in a small line, and the button at the top
   busy = true; again = false; $("rview").classList.add("busy"); say(doing, "busy");
   try {
     if (from) body.image = await picture(from);
@@ -2106,6 +2268,38 @@ async function colourRest() {
 $("restb").onclick = () => { if (batch && batch.beats) batch.stop = true; else colourRest(); };
 $("out").addEventListener("pointerdown", e => { if (result) press(e, { kind: "result" }); });
 
+/* ---------- the Film window's picture as a sheet ----------
+   What the Film window shows can be dragged out like the result: onto the wall, into a frame or onto a cut. It becomes
+   a new sheet of the row that is drawn in; the row it came from keeps its own. Of a clip or a row of numbered pictures
+   it is the picture that shows at this moment, of a blend both pictures as they lie over each other. To take a render
+   that a row further down covers, click its frame first: the Film window then shows it. */
+function filmGrab() {                    // the Film window's picture as it shows now, 1024 x 576; "" while there is none to take
+  const c = el("canvas"); c.width = 1024; c.height = 576; const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, 1024, 576); let n = 0;
+  const z = v => v.id === "mimg" ? 0 : v.id === "mimg2" ? 2 : v.classList.contains("over") ? 3 : 1;   // as they lie in the window: the picture, a clip, then what fades in over them
+  for (const v of [...$("mview").children].filter(v => !v.hidden && /^(IMG|VIDEO|CANVAS)$/.test(v.tagName)).sort((a, b) => z(a) - z(b))) {
+    const w = v.naturalWidth || v.videoWidth || (v.tagName === "CANVAS" ? v.width : 0), h = v.naturalHeight || v.videoHeight || (v.tagName === "CANVAS" ? v.height : 0);
+    if (w < 3 || h < 3 || v.tagName === "VIDEO" && v.readyState < 2) continue;   // not loaded yet
+    const k = Math.max(1024 / w, 576 / h), o = parseFloat(v.style.opacity);   // it fills the sheet as it fills the window
+    x.globalAlpha = o >= 0 ? Math.min(o, 1) : 1;
+    try { x.drawImage(v, (1024 - w * k) / 2, (576 - h * k) / 2, w * k, h * k); n++; } catch (e) {}
+  }
+  if (!n) return "";
+  try { return c.toDataURL("image/png"); } catch (e) { return ""; }
+}
+function filmText() {                    // the words of the frame under the playhead; none in the loop's bars around an opened shot
+  if (zoom && (t < -1e-4 || t > total() + 1e-4)) return "";
+  const L = flat(), tt = Math.min(t, total() - 1e-4); let j = 0; for (let k = 1; k < L.length; k++) if (tt >= L[k].a - 1e-6) j = k;
+  const e = L[j]; return e ? e.f.text || e.s.text || e.p.text || "" : "";
+}
+async function keepFilm(src) {           // the picture that was taken becomes a card of the row that is drawn in; returns its id
+  const id = newId("c"); let j;
+  try { j = await post("/api/v2/card", { id, image: src.image }); } catch (e) { j = { error: "The board's server did not answer." }; }
+  if (j.error) { say(j.error, "err"); return null; }
+  files[id] = j.file; board.cards[id] = { row: phase, text: src.text || "" };
+  return id;
+}
+$("mview").addEventListener("pointerdown", e => { if ($("mnone").hidden) press(e, { kind: "film" }); });
+
 /* ---------- beats: the frames of an action inside one shot ----------
    A double click on a shot opens it. A shot that has no frames inside yet first asks how many it should get, and what
    happens: each frame starts as a copy of the shot's drawing; with a sentence, the model that looks at pictures writes
@@ -2113,7 +2307,7 @@ $("out").addEventListener("pointerdown", e => { if (result) press(e, { kind: "re
    figure where it is: blue lines on the frame say where it belongs). */
 function openShot(i) { const s = board.shots[i]; if (!s) return; if (s.beats) zoomIn(i); else splitPop(i); }
 function splitPop(i) {
-  const s = board.shots[i], cell = document.querySelector('#rows .row[data-row="' + phase + '"] .cell[data-i="' + i + '"]'); if (!cell) return;
+  const s = board.shots[i], cell = cellOf(i); if (!cell) return;
   cell.id = "splitat";
   pop(cell, p => {
     p.style.width = "340px";
@@ -2345,6 +2539,7 @@ for (const b of $("tabs").children) b.onclick = () => showView(b.dataset.v);
    colours and its notes. Each row comes from the shot's Add menu and goes again when it is left empty. The cast and the
    looks of the film stand beside the story. Nothing here is syntax: what is shown is what is stored. */
 const FILM_LANES = [{ key: "action", name: "Action" }, { key: "dialogue", name: "Dialogue" }, { key: "camera", name: "Camera" }, { key: "sound", name: "Sound" }];   // offered while the film has no lanes yet
+const XR_LANES = [{ key: "space", name: "Physical Space" }, { key: "input", name: "User Input" }, { key: "shape", name: "Shape" }];   // the HoloFlows lanes for XR, offered while the film lacks them
 const SROWS = [["tone", "Mood and light"], ["colour", "Colours"], ["notes", "Notes"]];   // a shot's own fields besides its lanes, named as in its description
 const PLUS12 = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14M12 5v14"></path></svg>';
 const CHECK = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4 10-10"></path></svg>';
@@ -2504,6 +2699,8 @@ function scMenu(btn, s) {                // Add: the lanes, then mood and light,
     };
     const head = el("span", "lbl"); head.textContent = "Lanes"; p.append(head);
     for (const a of board.lanes.length ? board.lanes : FILM_LANES) item({ id: "lane:" + a.key, key: a.key, name: a.name, lane: true });
+    const xr = board.lanes.length < 8 ? XR_LANES.filter(a => !board.lanes.some(b => b.key === a.key || b.name.toLowerCase() === a.name.toLowerCase())) : [];
+    for (const a of xr) item({ id: "lane:" + a.key, key: a.key, name: a.name, lane: true });
     if (board.lanes.length < 8) { const b = el("button", "txt more"); b.setAttribute("role", "menuitem"); b.innerHTML = PLUS12; b.append("New lane…"); b.onclick = () => scLaneName(p, s); p.append(b); }
     p.append(el("hr"));
     for (const [key, name] of SROWS) item({ id: key, key, name });
@@ -3412,7 +3609,20 @@ $("colb").onclick = () => pop($("colb"), p => {
   }
   p.append(el("div", "rule"));
   const t = el("button", "txt"); t.textContent = "Tune colours…"; t.onclick = () => { closePop(); openTuner(); }; p.append(t);
+  p.append(el("div", "rule"));
+  const lines = document.documentElement.classList.contains("b7");
+  for (const [k, name, d] of STYLES) {
+    const b = el("button", "txt"); b.dataset.st = k; b.setAttribute("aria-pressed", String((k === "lines") === lines));
+    b.innerHTML = '<svg class="lk" viewBox="0 0 30 14" fill="none" stroke="currentColor" aria-hidden="true">' + d + '</svg>'; b.append(name);
+    b.onclick = () => { setStyle(k); for (const n of p.querySelectorAll("[data-st]")) n.setAttribute("aria-pressed", String(n === b)); };
+    p.append(b);
+  }
 });
+/* The board's style, in the same menu: lines (html.b7, see "The lines look" in the style sheet) or round. The choice is
+   kept in this browser as b2Look and applied in the head, before anything is drawn. */
+const STYLES = [["lines", "Lines", '<path d="M1 2h28M1 12h28" stroke-width="2"></path><path d="M11 7h8" stroke-width="3"></path>'],
+  ["round", "Round", '<rect x="1" y="1" width="28" height="12" rx="6" stroke-width="1.5"></rect>']];
+function setStyle(k) { document.documentElement.classList.toggle("b7", k !== "round"); localStorage.setItem("b2Look", k); layout(); }
 function openTuner() {
   if (tuner) return;
   const start = document.documentElement.dataset.colours || "", mine = B2C.own().find(s => s.key === start);
@@ -3473,6 +3683,33 @@ document.addEventListener("fullscreenchange", () => {
   if (k && k.lock) { if (on) k.lock(["Escape"]).catch(() => {}); else k.unlock(); }   // in fullscreen Esc stays the board's key (out of a menu, out of a shot); holding it leaves fullscreen
 });
 
+/* ---------- the keys: a card behind the ? ring, and F1 ---------- */
+const KEYS = [   // what to press, and what it does; a key in brackets is drawn as a key
+  ["Film", [["[Space]", "plays"], ["[←] [→]", "previous, next shot"], ["[+] [−] [0]", "zoom in, out, all of it"], ["double-click a shot", "its frames"], ["[S]", "splits a frame on the beat"], ["[Esc]", "back to the whole film"], ["click a row's name", "opens it; once more closes it"], ["drag the line under a row", "taller or flatter"], ["drag sheets", "into the film"], ["drag the Film window's picture", "a new sheet of it"],
+    ["[Ctrl+C] [Ctrl+V]", "a copy of a sheet or a frame on the wall"], ["[Del]", "the sheet into the bin"], ["[Ctrl+D]", "the shot or frame once more"], ["[Ctrl+Z]", "takes back"]]],
+  ["Drawing", [["click a frame or a sheet", "draw on it"], ["[P]", "Pen"], ["[Shift]", "a straight line with the pen"], ["[L]", "Light pencil"], ["[T]", "Tone brush"], ["[E]", "Eraser"]]],
+  ["Colour", [["click an empty frame", "the model colours its sketch"], ["[B]", "Colour brush"], ["[Alt] + click", "takes a colour from the picture"], ["[E]", "Eraser: takes your paint off again"], ["paint on a frame", "Live works your colours in"], ["drag the result", "into the row"]]]
+];
+function keyCap(s) {   // "[Alt] + click": the keys as keys, the rest as words
+  const k = el("span", "k");
+  for (const part of s.split(/(\[[^\]]+\])/)) if (part[0] === "[") k.append(Object.assign(el("kbd"), { textContent: part.slice(1, -1) })); else if (part.trim()) k.append(part.trim());
+  return k;
+}
+function keyCard(p) {
+  p.classList.add("keys"); p.setAttribute("role", "dialog"); p.setAttribute("aria-label", "Keys");
+  const head = el("div", "khead"), x = el("button", "ic"), cols = el("div", "kcols"), left = el("div"), right = el("div");
+  x.setAttribute("aria-label", "Close"); x.title = "Close (Esc)"; x.onclick = closePop;
+  x.innerHTML = '<svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><path d="M2 2l6 6M8 2 2 8"></path></svg>';
+  head.append(Object.assign(el("span", "lbl"), { textContent: "Keys" }), keyCap("[F1]"), x);
+  KEYS.forEach(([name, rows], i) => {
+    const box = i ? right : left;   // the film on the left, drawing and colour on the right
+    box.append(Object.assign(el("div", "lbl sub"), { textContent: name }));
+    for (const [k, d] of rows) { const r = el("div", "krow"); r.append(keyCap(k), Object.assign(el("span", "d"), { textContent: d })); box.append(r); }
+  });
+  cols.append(left, right); p.append(head, cols);
+}
+$("keysb").onclick = () => pop($("keysb"), keyCard);
+
 /* ---------- the thin lines between the parts can be dragged ---------- */
 const cols = [1, 1.2, 1], zcols = [0.75, 2.1, 0.75];   // the widths of the three windows: in the film, and inside a shot, where the drawing is big
 for (const [key, c] of [["b2Cols", cols], ["b2ColsShot", zcols]]) { try { const v = JSON.parse(localStorage.getItem(key)); if (Array.isArray(v) && v.length === 3 && v.every(n => n > 0)) c.splice(0, 3, ...v); } catch (e) {} }
@@ -3497,12 +3734,19 @@ colLine($("vdiv1"), 0, 1); colLine($("mid"), 1, 2);
 const rowH = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--rowh")) || 112;
 if (+localStorage.getItem("b2RowH")) document.documentElement.style.setProperty("--rowh", clamp(+localStorage.getItem("b2RowH"), 64, 320) + "px");
 lineDrag($("hdiv"), rowH, (h, dx, dy) => document.documentElement.style.setProperty("--rowh", clamp(h + dy, 64, 320) + "px"), () => localStorage.setItem("b2RowH", String(rowH())));
+function rowLine(node, key) {            // the line under a row: the open row's height is the one the divider under the rows sets too; every other row keeps a height of its own
+  const pics = () => { const row = node.parentNode; return Math.floor((row.querySelector(".cell") || row).getBoundingClientRect().height); };   // the height of the row's pictures: in the lines look the row is a little taller than they are (and a thin line can be a fraction of a pixel, hence whole pixels)
+  lineDrag(node, () => key === tall ? rowH() : rowHs[key] || pics(), (h, dx, dy) => {
+    if (key === tall) document.documentElement.style.setProperty("--rowh", clamp(h + dy, 64, 320) + "px");
+    else { rowHs[key] = Math.round(clamp(h + dy, 22, 240)); node.parentNode.style.height = "calc(" + rowHs[key] + "px + var(--rowx, 0px))"; }
+  }, () => { if (key === tall) localStorage.setItem("b2RowH", String(rowH())); else localStorage.setItem("b2RowHs", JSON.stringify(rowHs)); });
+}
 
 /* ---------- ComfyUI: is it running, how full is the graphics memory, start and stop ---------- */
 const gb = n => (n / 2 ** 30).toFixed(1);
 async function engStatus() {
   let s; try { s = await (await fetch("/api/status")).json(); } catch (e) { return; }
-  const was = engRun; engRun = !!s.running;
+  const was = engRun; engRun = !!s.running; $("rnone").classList.toggle("off", !engRun);
   if (engRun && engWait > 0) { engWait = 0; if (!was) say("ComfyUI is running."); } if (!engRun && engWait < 0) engWait = 0;
   const wait = engWait && Date.now() - Math.abs(engWait) < 90000;
   $("engarc").setAttribute("stroke-dasharray", (s.total ? 88 * s.used / s.total : 0).toFixed(1) + " 88");
@@ -3597,6 +3841,7 @@ $("proj").onclick = () => openProjects(false);
 
 /* ---------- keys ---------- */
 addEventListener("keydown", e => {
+  if (e.key === "F1") { e.preventDefault(); if (!e.repeat && !$("picker")) pop($("keysb"), keyCard); return; }   // the keys card, in every view; the browser's own help stays shut
   if ($("picker")) { if (e.key === "Escape" && !$("picker").dataset.must) closeProjects(); return; }   // the projects window: the board's keys wait
   if (e.key === "Escape" && placer && !popEl) { closePlacer(); return; }   // the window that asks where a figure goes
   if (e.key === "Escape" && tuner && !popEl) { closeTuner(false); return; }   // the colour tuner, without saving
@@ -3638,11 +3883,11 @@ addEventListener("beforeunload", () => { flushPad(); });
   canRender = !!j.renders; rfolders = j.folders || []; setRenders(j.renders);
   setInterval(() => { if (!document.hidden && view === "board") lookRenders(); }, 4000);   // what the render rows show is saved by other programs: look again now and then, and when you come back to the board
   addEventListener("focus", () => lookRenders()); document.addEventListener("visibilitychange", () => { if (!document.hidden) lookRenders(); });
+  { const on = board.rows.filter(rowOn), c = on.find(r => !isRender(r)); if (c) phase = c.key; tall = c ? c.key : on[0] ? on[0].key : null; }   // the sketch row is open at the start; if it is closed, the first row that shows
   const s0 = board.shots[0]; cur = { card: s0.cards[phase] || null, shot: s0.id };
   blank(); phaseUI(); layout(); wallDraw(); loadPad(); showResult(); loadMusic(); requestAnimationFrame(tick);
   say(j.imported ? "Brought over from the first version of the board. The old files are not changed: this board keeps its own copies." : "");
-  const s = await engStatus(); setInterval(engStatus, 3000);
-  if (s && !s.comfy && !j.imported) say("ComfyUI is not running: you can draw and time, but not complete drawings. Start it with the ComfyUI button.", "err");
+  await engStatus(); setInterval(engStatus, 3000);   // ComfyUI off: no notice, a small line in the empty Result says so
 })();
 </script>
 </body>
