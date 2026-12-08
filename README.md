@@ -1,6 +1,6 @@
 <!--
 DRAFT of 2026-12-04, not published. Before this goes public:
-  1. Demo video and its still picture in docs/ (see the block below the first paragraph).
+  1. The demo video is on the project page (its own repository, storyreel/website) and a still of it in docs/demo.jpg (see the block below the first paragraph).
   2. The cloud works. This text is written as if it were open; don't publish before it is.
   3. The licence of the FLUX.2 VAE file is confirmed at its official source (see "The models").
   4. The coffee link works, and hello@storyreel.ch receives mail.
