@@ -3,8 +3,8 @@
 
     python board_server.py        then open http://127.0.0.1:8190
 
-A tiny local server (this machine only). It serves the pages (board.html at /, sheet.html at /sheet, setup.html at
-/setup), keeps the board of the open project, and passes drawings to the ComfyUI server on 127.0.0.1:8188 (Flux.2
+A tiny local server (this machine only). It serves the pages (board.html at / with board.css and the scripts in js/, sheet.html at
+/sheet, setup.html at /setup), keeps the board of the open project, and passes drawings to the ComfyUI server on 127.0.0.1:8188 (Flux.2
 Klein 4B edit, no custom nodes). The browser never talks to ComfyUI itself, so ComfyUI needs no CORS switch.
 
 A project is any folder. What the board keeps in it:
@@ -1628,9 +1628,9 @@ class Handler(BaseHTTPRequestHandler):
     def local(self):  # only answer when addressed as this machine
         return self.headers.get("Host", "") in ("127.0.0.1:%d" % PORT, "localhost:%d" % PORT)
 
-    def page(self, name):
+    def page(self, name, ctype="text/html; charset=utf-8"):
         with open(os.path.join(HERE, name), "rb") as f:
-            self.reply(200, f.read(), "text/html; charset=utf-8")
+            self.reply(200, f.read(), ctype)
 
     def send_file(self, rel):
         rel = urllib.parse.unquote(rel)
@@ -1678,6 +1678,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.page("sheet.html")
             if path == "/setup":
                 return self.page("setup.html")
+            if path == "/board.css":
+                return self.page("board.css", "text/css; charset=utf-8")
+            if re.fullmatch(r"/js/[a-z]+\.js", path) and os.path.isfile(os.path.join(HERE, path[1:])):   # the board's own scripts, by plain names only
+                return self.page(path[1:], "text/javascript; charset=utf-8")
             if path in ("/v2", "/v2/sheet"):  # where these two pages were while the board was being rebuilt
                 return self.reply(302, b"", "text/plain", [("Location", "/" + path[4:])])
             if path == "/api/setup":
