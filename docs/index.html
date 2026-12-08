@@ -23,13 +23,9 @@
     8. hello@storyreel.ch must receive mail before the page goes up. Keep "What we're working on" true. The version under the buttons (1.0.0) must match that release's tag (v1.0.0).
 -->
 <style>
-  /* The board's own two sets of colours: Charcoal and copper, and Paper for people who use a light screen. */
-  :root { color-scheme: dark; --bg: #1a1b1e; --panel: #232428; --line: #34363c; --well: #1b1c1f; --text: #e6e7ea; --mid: #a3a5ab; --dim: #8e9097;
-    --acc: #b58d78; --edge: #45474d; --tool: #e6e7ea; --hover: #2c2e33; --dots: #303238; --hatch: #26272b; --cell: #2c2d31; }
-  @media (prefers-color-scheme: light) {
-    :root { color-scheme: light; --bg: #e8e5de; --panel: #f3f1ec; --line: #d6d2c9; --well: #fbfaf7; --text: #2a2826; --mid: #5c5852; --dim: #6f6a62;
-      --acc: #9c6b52; --edge: #c4bfb5; --tool: #2a2826; --hover: #e6e2da; --dots: #d4d0c7; --hatch: #d9d5cc; --cell: #e3dfd7; }
-  }
+  /* The board's Paper colours. The page is always light, whatever the visitor's screen is set to. */
+  :root { color-scheme: light; --bg: #e8e5de; --panel: #f3f1ec; --line: #d6d2c9; --well: #fbfaf7; --text: #2a2826; --mid: #5c5852; --dim: #6f6a62;
+    --acc: #9c6b52; --edge: #c4bfb5; --tool: #2a2826; --hover: #e6e2da; --dots: #d4d0c7; --hatch: #d9d5cc; --cell: #e3dfd7; }
   * { box-sizing: border-box; }
   html { scroll-behavior: smooth; }
   body { margin: 0; background: var(--bg) radial-gradient(var(--dots) 1px, transparent 1px) 0 0 / 22px 22px; color: var(--text);
@@ -130,7 +126,6 @@
       <nav aria-label="On this page">
         <a href="#does">What it does</a>
         <a href="#ways">Local or cloud</a>
-        <a href="#ways">Prices</a>
         <a href="#about">About</a>
         <a class="btn" href="https://github.com/storyreel/storyreel">GitHub</a>
       </nav>
@@ -155,12 +150,13 @@
 <section class="band" id="why">
   <div class="wrap">
     <div class="head">
-      <h2>Why we made it</h2>
+      <h2>Why I made it</h2>
     </div>
     <div class="narrow">
-      <p>We had a personal film project but no time. We tried AI to help complete the sketches, and it somewhat worked. Later we expanded the tool.</p>
-      <p>Storyreel isn't about drawing nice boards. It's about seeing the whole film fast: rough sketches, filled in, timed to music, to find out if the story works.</p>
-      <p>If you love drawing your boards by hand, this probably isn't for you, and that's fine. It's for when the film comes first.</p>
+      <p>I needed a tool to get me going on a 3D film, but I'm not that into drawing storyboards. So Storyreel came to life. With the help of AI, it turns bad drawings into slightly less bad drawings. If you love drawing your boards by hand, this probably isn't for you.</p>
+      <p>It's free and open source. For the AI, it needs your own graphics card (12 GB or more) and ComfyUI (about 16 GB with its models). On a laptop, or if you want a simple setup, you can use cloud rendering instead. I sell packages for it. They're not free.</p>
+      <p>I made it for my own film. Maybe it helps with yours.</p>
+      <p>Support happens in my spare time, but I try.</p>
     </div>
   </div>
 </section>
@@ -190,7 +186,6 @@
   <div class="wrap">
     <div class="head">
       <h2>What you can do with it</h2>
-      <p class="lead">We made Storyreel to try out film ideas quickly. Here is what it helps with.</p>
     </div>
     <div class="six">
       <div><h3>Sketch</h3><p>Sketch on a wall and move the drawings around like sticky notes.</p></div>
@@ -211,7 +206,7 @@
     <div class="head">
       <h2>Two ways to run it</h2>
       <p class="lead">You can draw in it without any AI. If you want AI to add details, that's free on your own graphics card.</p>
-      <p class="lead">For an easy setup or on a laptop, we opened a cloud renderer and offer render packs, which also support the project.</p>
+      <p class="lead">For an easy setup or on a laptop, I opened a cloud renderer and offer render packs, which also support the project.</p>
     </div>
     <div class="two">
       <div>
@@ -244,14 +239,14 @@
       <li><span>5 hours of drawing</span><span>$20</span></li>
       <li><span>15 hours of drawing</span><span>$50</span></li>
     </ul>
-    <p class="quiet narrow">The download comes with a free 10-minute trial. The time runs while Live is on. If you forget to switch it off, it switches off by itself after a minute without a stroke. You pay once, there is no subscription.</p>
+    <p class="quiet narrow">The download comes with a free 10-minute trial. The time only runs while the AI is switched on. 2 hours is enough for about 20 shots. If you forget to switch it off, it switches off by itself after a minute without a stroke. You pay once, there is no subscription.</p>
   </div>
 </section>
 
 <section class="band" id="next">
   <div class="wrap">
     <div class="head">
-      <h2>What we're working on</h2>
+      <h2>Some time in the future</h2>
     </div>
     <div class="narrow">
       <ul class="plain">
@@ -269,9 +264,10 @@
 <section class="band" id="about">
   <div class="wrap">
     <div class="head">
-      <h2>Made by 3dmediendesign in Switzerland.</h2>
+      <h2>About</h2>
     </div>
     <div class="narrow">
+      <p>Made by <a href="https://moritzkoehler.ch">Moritz K&ouml;hler</a> in Switzerland.</p>
       <p>Storyreel is open source under the AGPL-3.0 licence: you can read it, change it and share it.</p>
       <p>If it helps you, a coffee is welcome.</p>
       <div class="acts">
