@@ -17,17 +17,17 @@ Storyreel is a storyboard for the rough stage. Fast iterations with the help of 
      Put the video on the project page and a still of it in docs/demo.jpg, then take this comment away. -->
 [![A rough sketch on the left and the drawing the model made of it on the right](docs/demo.jpg)](https://storyreel.ch)
 
-## Why we made it
+## Why I made it
 
-We had a personal film project but no time. We tried AI to help complete the sketches, and it somewhat worked. Later we expanded the tool.
+I needed a tool to get me going on a 3D film, but I'm not that into drawing storyboards. So Storyreel came to life. With the help of AI, it turns bad drawings into slightly less bad drawings. If you love drawing your boards by hand, this probably isn't for you.
 
-Storyreel isn't about drawing nice boards. It's about seeing the whole film fast: rough sketches, filled in, timed to music, to find out if the story works.
+It's free and open source. For the AI, it needs your own graphics card (12 GB or more) and ComfyUI (about 16 GB with its models). On a laptop, or if you want a simple setup, you can use cloud rendering instead. I sell packages for it. They're not free.
 
-If you love drawing your boards by hand, this probably isn't for you, and that's fine. It's for when the film comes first.
+I made it for my own film. Maybe it helps with yours.
+
+Support happens in my spare time, but I try.
 
 ## What you can do with it
-
-We made Storyreel to try out film ideas quickly. Here is what it helps with.
 
 - **Sketch.** Sketch on a wall and move the drawings around like sticky notes.
 - **Writers.** Write a script and bring it together with your sketches.
@@ -43,11 +43,11 @@ We made Storyreel to try out film ideas quickly. Here is what it helps with.
 
 You can draw in it without any AI. If you want AI to add details, that's free on your own graphics card.
 
-For an easy setup or on a laptop, we opened a cloud renderer and offer render packs, which also support the project. The prices are on [storyreel.ch](https://storyreel.ch/#prices).
+For an easy setup or on a laptop, I opened a cloud renderer and offer render packs, which also support the project. The prices are on [storyreel.ch](https://storyreel.ch/#prices).
 
 | | On your own computer | Storyreel cloud |
 |---|---|---|
-| What it costs | Nothing. | Credits, paid per picture. No subscription. |
+| What it costs | Nothing. | Paid by the hour of drawing. No subscription. |
 | What you need | A graphics card with 12 GB of memory or more, and ComfyUI. | The board, a small download. No graphics card and no model files. |
 
 ## Set it up on Windows
@@ -92,7 +92,7 @@ Storyreel downloads nothing by itself and ships no model. Setup links to the off
 - The FLUX.2 VAE. <!-- TODO: confirm its licence at the official source and link that source; the repackaged file the board links to today sits in a repository tagged non-commercial. -->
 - Optional: [Qwen3-VL](https://huggingface.co/Comfy-Org/Qwen3-VL) describes a drawing in words (Apache 2.0), and [ACE-Step 1.5](https://huggingface.co/ACE-Step/Ace-Step1.5) makes music (MIT).
 
-## What we're working on
+## Some time in the future
 
 - Paper import
 - More drawing styles
@@ -106,6 +106,6 @@ Storyreel downloads nothing by itself and ships no model. Setup links to the off
 
 Storyreel is free software under the [GNU Affero General Public License, version 3](LICENSE). In short: use it, change it and share it. If you offer a changed version to others, also as a service over a network, you publish your changes under the same licence.
 
-© 2026 3dmediendesign. Made in Switzerland. Project page: [storyreel.ch](https://storyreel.ch)
+© 2026 [Moritz Köhler](https://moritzkoehler.ch). Made in Switzerland. Project page: [storyreel.ch](https://storyreel.ch)
 
 If it helps you, a coffee is welcome. <!-- TODO: coffee link -->
