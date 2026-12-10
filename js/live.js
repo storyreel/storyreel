@@ -53,6 +53,7 @@ function drawnTick() {
 }
 function timeSpent() { return drawTime ? Math.min(drawTime.bought, drawTime.used + drawnAdd + (drawnAt ? (Date.now() - drawnAt) / 1000 : 0)) : 0; }
 const timeShare = () => drawTime && drawTime.bought ? timeSpent() / drawTime.bought : 0;
+const timeUp = () => !!(drawTime && drawTime.bought && timeSpent() >= drawTime.bought);   // the key's drawing time is used up
 const hm = s => { const m = Math.max(0, Math.floor(s / 60)); return String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0"); };   // seconds as hh:mm
 const timeWords = () => "Drawing time " + hm(timeSpent()) + " / " + hm(drawTime.bought) + " hour";
 function liveMark() {
@@ -87,7 +88,7 @@ $("live").onclick = () => { if (live) liveOff(""); else liveOn(); };
 setInterval(() => {                        // the drawing time; in the cloud a minute without a stroke switches Live off, and a card that would stop sooner is kept awake
   drawnTick();
   if (!cloud || !live || warming) return;
-  if (drawTime && drawTime.bought && timeSpent() >= drawTime.bought) return liveOff("Your drawing time is used up." + (cloudBuy ? " Buy Time… in the Cloud menu gets more." : ""));
+  if (timeUp()) return liveOff("Your drawing time is used up." + (cloudBuy ? " More is in the ComfyUI menu, under Drawing time." : ""));
   if (busy || batch) { usedAt = jobAt = Date.now(); return; }
   if (Date.now() - usedAt > IDLE) return liveOff("Live switched off after a minute without a stroke.");
   if (drawTime && drawTime.keep && !keeping && Date.now() - jobAt > AWAKE) { keeping = true; post("/api/keep", {}).catch(() => {}).finally(() => { keeping = false; jobAt = Date.now(); }); }

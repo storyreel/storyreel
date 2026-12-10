@@ -236,7 +236,7 @@ function engShow() {                       // the button at the top: ComfyUI on 
   $("engtxt").textContent = cloud ? "Cloud" : wait ? (engWait > 0 ? "ComfyUI starting…" : "ComfyUI stopping…") : engRun ? "ComfyUI on" : "ComfyUI off";
   $("eng").title = cloud ? (drawTime ? timeWords() : "Pictures are made in the cloud") + " · click for more"
     : (engRun ? "ComfyUI is running" : "ComfyUI is not running") + (engInfo ? " · " + engInfo : "") + " · click for more";
-  liveMark();
+  liveMark(); timeShow();
 }
 async function useCloud(on) {              // the cloud starts with Live on, so a card is started at once, and goes off with Live
   let j; try { j = await post("/api/cloud", { on }); } catch (e) { j = { error: "The board's server did not answer." }; }
@@ -246,10 +246,18 @@ async function useCloud(on) {              // the cloud starts with Live on, so 
   await engStatus(true);
   if (on) liveOn();
 }
-$("eng").onclick = async () => { if (!engKnown) await engStatus(); pop($("eng"), p => {   // one menu in both places; in the cloud it only switches the cloud off
-  if (canCloud) { const on = !cloud, c = el("button", "txt"); c.textContent = on ? "Switch Cloud On" : "Switch Cloud Off"; c.onclick = () => { closePop(); useCloud(on); }; p.append(c); }
-  if (canCloud && drawTime) { const n = el("span", "dimtxt"); n.textContent = timeWords(); p.append(n); }
-  if (canCloud) keyItems(p);
+$("eng").onclick = async () => { if (!engKnown) await engStatus(); pop($("eng"), p => {   // one menu in both places; in the cloud it only switches the cloud off, and the drawing time is in it either way
+  if (canCloud) {                           // the cloud switch, and beside it the drawing time on this board's key
+    const on = !cloud, row = el("div", "cline"), c = el("button", "txt");
+    c.textContent = on ? "Switch Cloud On" : "Switch Cloud Off"; c.onclick = () => { closePop(); useCloud(on); }; row.append(c);
+    if (cloudKey && cloudBuy) {             // its window has the packs to buy, and the key
+      const t = el("button", "txt tline"), a = el("span"), w = el("span", "dimtxt");
+      a.textContent = "Drawing time"; w.textContent = drawTime ? hm(timeSpent()) + " / " + hm(drawTime.bought) : "";
+      t.title = "The drawing time on this board's key: buy more, or copy the key"; t.onclick = () => { closePop(); openTime(); };
+      t.append(a, w); row.append(t);
+    }
+    p.append(row);
+  }
   if (cloud) return;                        // this computer's ComfyUI does not draw while the cloud is on
   const b = el("button", "txt"); b.textContent = engRun ? "Stop ComfyUI Local" : "Start ComfyUI Local";
   b.onclick = async () => {
@@ -264,47 +272,70 @@ $("eng").onclick = async () => { if (!engKnown) await engStatus(); pop($("eng"),
   if (engRun) { const f = el("button", "txt"); f.textContent = "Free memory"; f.title = "ComfyUI lets go of its loaded models. The next picture takes a few seconds longer."; f.onclick = async () => { closePop(); const j = await post("/api/free", {}); say(j.error || "ComfyUI let go of its models.", j.error ? "err" : ""); setTimeout(engStatus, 800); }; p.append(f); }
   if (engInfo) { const n = el("span", "dimtxt"); n.textContent = engInfo; p.append(n); }
 }); };
-function keyItems(p) {                     // buying time for this board's key; and one quiet item for the key, which matters only for another computer, a new one, or a gift
-  if (cloudBuy && cloudKey) {
-    const b = el("button", "txt"); b.textContent = "Buy Time…"; b.title = "Opens the page for buying drawing time for this board's key, in a new tab";
-    b.onclick = () => { closePop(); window.open(cloudBuy + "#" + cloudKey, "_blank", "noopener"); };
-    p.append(b);
+let timeWin = null;                        // the open Drawing time window: { box, veil, frame, note, origin, wait }
+function timeLeft() {                      // the drawing time left on the key, in words
+  if (!drawTime) return "";
+  const m = Math.max(0, Math.round((drawTime.bought - timeSpent()) / 60)), h = Math.floor(m / 60);
+  return (h ? h + " h" + (m % 60 ? " " + m % 60 + " min" : "") : m + " min") + " left";
+}
+function buyUrl(key) {                     // the cloud's buy page in the board's colours; the key after the #, so it stays in the page
+  const cs = getComputedStyle(document.documentElement), q = new URLSearchParams({ in: "board" });
+  for (const n of ["text", "mid", "dim", "acc", "well", "hover", "line", "err"]) { const v = cs.getPropertyValue("--" + n).trim(); if (/^#[0-9a-f]{3,8}$/i.test(v)) q.set(n, v.slice(1)); }
+  if (cs.colorScheme.includes("light")) q.set("scheme", "light");
+  return cloudBuy + "?" + q + "#" + key;
+}
+function openTime() {                      // the drawing time on this board's key: the packs to buy more with (the cloud's page, inside the window), and the key
+  if (timeWin || !cloudKey || !cloudBuy) return;
+  const veil = el("div"), box = el("div", "pop"); veil.id = "timeveil"; box.id = "timewin"; box.setAttribute("role", "dialog"); box.setAttribute("aria-label", "Drawing time");
+  const head = el("div", "th"), hb = el("b"), left = el("span", "dimtxt"), x = el("button", "ic");
+  hb.textContent = "Drawing time"; left.id = "timeleft"; x.textContent = "×"; x.setAttribute("aria-label", "Close"); x.title = "Close (Esc)"; x.onclick = closeTime;
+  head.append(hb, left, el("span", "sp"), x);
+  const frame = el("iframe"), note = el("span", "dimtxt");
+  frame.title = "Drawing time to buy"; frame.allow = "payment; clipboard-write"; frame.referrerPolicy = "no-referrer"; note.hidden = true;
+  const krow = el("div", "krow"), kl = el("span", "dimtxt"), code = el("code"), cp = el("button", "txt"), other = el("button", "txt");
+  kl.textContent = "Key"; code.id = "timekey"; cp.textContent = "Copy"; other.textContent = "Use another key";
+  cp.title = "Your drawing time is on this key. To draw with it on another computer, paste it there.";
+  cp.onclick = async () => { const ok = await copyText(cloudKey); cp.textContent = ok ? "Copied" : "Mark the key and press Ctrl+C"; setTimeout(() => { cp.textContent = "Copy"; }, 1600); };
+  krow.append(kl, code, el("span", "sp"), cp, other);
+  const row = el("div", "krow use"), field = el("input"), use = el("button", "txt"), err = el("span", "dimtxt");
+  row.hidden = true; err.hidden = true; err.style.color = "var(--err)";
+  field.type = "text"; field.placeholder = "Paste the other key: your own from another computer, or a gift"; field.spellcheck = false; field.autocomplete = "off"; use.textContent = "Use";
+  other.onclick = () => { row.hidden = !row.hidden; err.hidden = true; if (!row.hidden) field.focus(); };
+  const go = async () => {
+    const v = field.value.trim(); if (!v) return field.focus();
+    use.disabled = true; let j;
+    try { j = await post("/api/cloud", { key: v }); } catch (e) { j = { error: "The board's server did not answer." }; }
+    use.disabled = false;
+    if (j.error) { err.textContent = j.error; err.hidden = false; return; }
+    cloudKey = j.key; if (j.time) drawTime = { ...j.time, at: Date.now() };
+    field.value = ""; row.hidden = true; engShow(); timeShow(); if (!j.same) frame.src = buyUrl(cloudKey);
+    say(j.same ? "This board already uses that key." : "This board uses that key now. " + (drawTime ? timeWords() + "." : ""));
+  };
+  use.onclick = go; field.onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); go(); } }; field.oninput = () => { err.hidden = true; };
+  row.append(field, use);
+  box.append(head, frame, note, krow, row, err); veil.onclick = closeTime;
+  document.body.append(veil, box);
+  const W = timeWin = { box, veil, frame, note, origin: new URL(cloudBuy).origin };
+  W.wait = setTimeout(() => {              // the cloud's page did not come: it can still open in a tab
+    const a = el("a"); a.href = cloudBuy + "#" + cloudKey; a.target = "_blank"; a.rel = "noopener"; a.textContent = "Open it in a tab";
+    note.textContent = "The cloud's page does not answer. "; note.append(a); note.hidden = false;
+  }, 10000);
+  frame.src = buyUrl(cloudKey);
+  timeShow();
+}
+function timeShow() { if (!timeWin) return; $("timeleft").textContent = timeLeft(); $("timekey").textContent = cloudKey; }
+function closeTime() { if (!timeWin) return; clearTimeout(timeWin.wait); timeWin.box.remove(); timeWin.veil.remove(); timeWin = null; }
+addEventListener("message", e => {         // the cloud's page in the Drawing time window: how tall it is, and what was bought
+  const W = timeWin, m = e.data;
+  if (!W || e.source !== W.frame.contentWindow || e.origin !== W.origin || !m || m.storyreel !== 1) return;
+  if (m.ready) { clearTimeout(W.wait); W.note.hidden = true; }
+  if (m.height > 0) W.frame.style.height = Math.min(Math.round(m.height), 2000) + "px";
+  if (m.bought > 0 && m.time && typeof m.time.bought === "number") {
+    drawTime = { ...m.time, at: Date.now() }; engShow(); timeShow();
+    say("Done: " + m.bought + (m.bought === 1 ? " hour" : " hours") + " more on your key.");
+    post("/api/cloud", { key: cloudKey }).then(j => { if (j && j.time) { drawTime = { ...j.time, at: Date.now() }; engShow(); timeShow(); } }).catch(() => {});   // the board's server asks the cloud too, so it tells the new time from now on
   }
-  const k = el("button", "txt"); k.textContent = "Key…"; k.title = "The key your drawing time is on: copy it, or use another one";
-  k.onclick = () => { closePop(); keyBox(); };
-  p.append(k);
-}
-function keyBox() {                        // this board's key, to copy; and a field for another key (your own from another computer, or a gift)
-  pop($("eng"), n => {
-    n.style.width = "330px";
-    const head = el("span", "lbl"); head.textContent = "Key"; n.append(head);
-    if (cloudKey) {
-      const code = el("code", "rpath"), acts = el("div", "racts"), cp = el("button", "txt"), note = el("span", "dimtxt");
-      code.textContent = cloudKey;
-      cp.textContent = "Copy"; cp.onclick = async () => { const ok = await copyText(cloudKey); cp.textContent = ok ? "Copied" : "Could not copy: mark the key and press Ctrl+C"; if (ok) setTimeout(() => { cp.textContent = "Copy"; }, 1600); };
-      acts.append(cp);
-      note.textContent = "Your drawing time is on this key. To draw with it on another computer, paste it there.";
-      n.append(code, acts, note, el("div", "rule"));
-    } else {
-      const note = el("span", "dimtxt"); note.textContent = "This board gets its key the first time the cloud is switched on."; n.append(note);
-    }
-    const row = el("label"), field = el("input"), use = el("button", "txt"), err = el("span", "dimtxt");
-    field.type = "text"; field.placeholder = cloudKey ? "Paste another key" : "Paste a key"; field.spellcheck = false; field.autocomplete = "off";
-    use.textContent = "Use"; err.hidden = true; err.style.color = "var(--err)";
-    const go = async () => {
-      const v = field.value.trim(); if (!v) return field.focus();
-      use.disabled = true; let j;
-      try { j = await post("/api/cloud", { key: v }); } catch (e) { j = { error: "The board's server did not answer." }; }
-      use.disabled = false;
-      if (j.error) { err.textContent = j.error; err.hidden = false; return; }
-      cloudKey = j.key; if (j.time) drawTime = { ...j.time, at: Date.now() }; closePop(); engShow();
-      say(j.same ? "This board already uses that key." : "This board uses that key now. " + (drawTime ? timeWords() + "." : ""));
-    };
-    use.onclick = go; field.onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); go(); } };
-    field.oninput = () => { err.hidden = true; };
-    row.append(field, use); n.append(row, err);
-  });
-}
+});
 
 /* ---------- projects: the app and the film are separate, and a project is a folder ----------
    The film's name at the top opens this window: the folders opened before, a folder to open as it is, or a new one to
@@ -381,6 +412,7 @@ $("proj").onclick = () => openProjects(false);
 addEventListener("keydown", e => {
   if (e.key === "F1") { e.preventDefault(); if (!e.repeat && !$("picker")) pop($("keysb"), keyCard); return; }   // the keys card, in every view; the browser's own help stays shut
   if ($("picker")) { if (e.key === "Escape" && !$("picker").dataset.must) closeProjects(); return; }   // the projects window: the board's keys wait
+  if (timeWin) { if (e.key === "Escape") closeTime(); return; }   // the Drawing time window: the board's keys wait too
   if (e.key === "Escape" && placer && !popEl) { closePlacer(); return; }   // the window that asks where a figure goes
   if (e.key === "Escape" && tuner && !popEl) { closeTuner(false); return; }   // the colour tuner, without saving
   if (!board) return;
