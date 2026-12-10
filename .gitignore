@@ -9,3 +9,10 @@ __pycache__/
 
 # belongs to the private cloud repository: a test board that draws on a rented graphics card
 cloud_test.py
+
+# your own card in the cloud: the way there, and the key. Never publish cloud.json
+cloud_door.py
+cloud.json
+cloud.json.tmp
+cloud_usage.json
+cloud_usage.json.tmp

@@ -25,6 +25,8 @@ import hashlib
 import json
 import os
 import re
+import socket
+import sys
 import threading
 import time
 import urllib.error
@@ -287,15 +289,31 @@ def setup_state():
     return out
 
 
+def comfy_listens():
+    """A quick look whether anything listens where ComfyUI should: on Windows a refused connection takes two seconds to give up."""
+    u = urllib.parse.urlsplit(COMFY)
+    try:
+        socket.create_connection((u.hostname, u.port), timeout=0.5).close()
+        return True
+    except OSError:
+        return False
+
+
+COMFY_PROC = [None]                          # the ComfyUI this server started
+
+
 def start_comfy():
     d = settings()["comfy_dir"]
     py, main = comfy_files(d)
     if not (d and os.path.isfile(py) and os.path.isfile(main)):
         return {"error": "Set the ComfyUI folder first."}
+    p = COMFY_PROC[0]
+    if comfy_listens() or (p is not None and p.poll() is None):   # running, or still starting: a second one would only fail on the same port
+        return {"started": True}
     import subprocess
     log = open(os.path.join(HERE, "comfy.log"), "ab")
     # the portable build's own start line; local only, no --listen
-    subprocess.Popen([py, "-s", os.path.join("ComfyUI", "main.py"), "--windows-standalone-build", "--disable-auto-launch"],
+    COMFY_PROC[0] = subprocess.Popen([py, "-s", os.path.join("ComfyUI", "main.py"), "--windows-standalone-build", "--disable-auto-launch"],
                      cwd=d, stdout=log, stderr=log, stdin=subprocess.DEVNULL,
                      creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
     return {"started": True}
@@ -326,12 +344,36 @@ def stop_comfy():
     return {"stopped": True}
 
 
+def wake():
+    """Live was pressed while the pictures are made in the cloud: returns once a card is ready. This board has no cloud
+    yet, so there is nothing to wake."""
+    return {"ready": True}
+
+
+def keep():
+    """While Live is on in the cloud and no picture is being made, the page asks for this every few seconds: a tiny job
+    that keeps the card from stopping. This board has no cloud, so there is nothing to keep awake."""
+    return {"ok": True}
+
+
+def drawn(body):
+    """While Live is on in the cloud the page hands over the drawing time every few seconds; cloud_door.py, where it is
+    there, adds it up. This board has no cloud."""
+    return {"time": None}
+
+
+def cloud_switch(body):
+    """The ComfyUI button switches between this computer and the cloud; cloud_door.py, where it is there, does that."""
+    return {"error": "This board has no cloud."}
+
+
 def board_status():
     out = {"running": False, "comfy": False, "used": None, "total": None, "held": None}
     try:
-        dev = json.loads(comfy("/system_stats", timeout=3)).get("devices", [{}])[0]
-        out["running"] = True
-        out["total"], out["used"] = dev.get("vram_total"), dev.get("vram_total", 0) - dev.get("vram_free", 0)
+        if comfy_listens():
+            dev = json.loads(comfy("/system_stats", timeout=3)).get("devices", [{}])[0]
+            out["running"] = True
+            out["total"], out["used"] = dev.get("vram_total"), dev.get("vram_total", 0) - dev.get("vram_free", 0)
     except Exception:
         pass
     try:  # the graphics driver's own count covers every program (Cinema 4D too); ComfyUI's count does not
@@ -1602,6 +1644,17 @@ AE_SCRIPT = r"""// Storyboard -> After Effects. Run with File > Scripts > Run Sc
 
 
 # ---------- http ----------
+# What the server is answering right now: a browser opens only a few connections to one server (six), and a request that
+# never ends (a sound or a clip the browser stopped reading) keeps one of them. /api/inflight lists them, with their age.
+INFLIGHT = {}
+
+
+def inflight():
+    now = time.time()
+    return sorted(({"method": m, "path": p.split("?")[0][:160], "seconds": round(now - t, 1)} for m, p, t in list(INFLIGHT.values())
+                   if not p.startswith("/api/inflight")), key=lambda r: -r["seconds"])
+
+
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
@@ -1668,6 +1721,20 @@ class Handler(BaseHTTPRequestHandler):
             self.close_connection = True
 
     def do_GET(self):
+        INFLIGHT[id(self)] = ("GET", self.path, time.time())
+        try:
+            return self.get()
+        finally:
+            INFLIGHT.pop(id(self), None)
+
+    def do_POST(self):
+        INFLIGHT[id(self)] = ("POST", self.path, time.time())
+        try:
+            return self.post()
+        finally:
+            INFLIGHT.pop(id(self), None)
+
+    def get(self):
         if not self.local():
             return self.reply(403, {"error": "local only"})
         path = self.path.split("?", 1)[0]
@@ -1690,6 +1757,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(200, project_state())
             if path == "/api/status":
                 return self.reply(200, board_status())
+            if path == "/api/inflight":
+                return self.reply(200, {"open": inflight()})
             if ROOT is None:                 # everything below needs an open project
                 return self.reply(200 if path.startswith("/api/") else 404, {"error": "No project is open.", "no_project": True})
             if path.startswith("/file/"):
@@ -1707,7 +1776,7 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as e:
             self.reply(500, {"error": "%s: %s" % (type(e).__name__, e)})
 
-    def do_POST(self):
+    def post(self):
         if not self.local():
             return self.reply(403, {"error": "local only"})
         try:
@@ -1723,6 +1792,14 @@ class Handler(BaseHTTPRequestHandler):
                     s["comfy_dir"] = os.path.normpath(v) if v else ""
                 write_settings(s)
                 return self.reply(200, setup_state())
+            if self.path == "/api/cloud":
+                return self.reply(200, cloud_switch(json.loads(raw)))
+            if self.path == "/api/keep":
+                return self.reply(200, keep())
+            if self.path == "/api/drawn":
+                return self.reply(200, drawn(json.loads(raw)))
+            if self.path == "/api/wake":
+                return self.reply(200, wake())
             if self.path == "/api/start_comfy":
                 return self.reply(200, start_comfy())
             if self.path == "/api/stop_comfy":
@@ -1769,5 +1846,9 @@ if __name__ == "__main__":
     last = settings()["project"]             # reopen the project of last time, if it is still there
     if last and os.path.isdir(last):
         use_project(last)
+    if os.path.isfile(os.path.join(HERE, "cloud_door.py")):   # your own card in the cloud, if you have one
+        sys.path.insert(0, HERE)             # ComfyUI's own Python does not look beside the script
+        import cloud_door
+        cloud_door.plug(sys.modules[__name__])
     print("Storyreel on http://127.0.0.1:%d" % PORT, flush=True)
     ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()

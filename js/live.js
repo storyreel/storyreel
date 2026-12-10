@@ -4,7 +4,7 @@
 const SIZES = { fast: [512, 288], normal: [768, 432], fine: [1024, 576] };
 const model = { look: "pencil", size: "normal", steps: 4 };
 try { Object.assign(model, JSON.parse(localStorage.getItem("b2Model") || "{}")); } catch (e) {}
-let result = null, seed = 1, busy = false, again = false, runTimer = null, live = localStorage.getItem("b2Live") !== "0", engRun = false, engWait = 0, engInfo = "";
+let result = null, seed = 1, busy = false, again = false, runTimer = null, live = false, warming = false, wakeNo = 0, cloud = false, canCloud = false, usedAt = 0, jobAt = 0, keeping = false, engRun = false, engWait = 0, engInfo = "", drawTime = null;   // drawTime: the drawing time in the cloud, { used, bought (in seconds), keep (the card needs keeping awake), at }
 function modelCap() {                    // under the settings button: what the model will make
   localStorage.setItem("b2Model", JSON.stringify(model));
   if (board && colouring()) {
@@ -31,15 +31,91 @@ $("modelb").onclick = () => pop($("modelb"), p => {
   menu("Size", "size", [["fast", "fast 512"], ["normal", "normal 768"], ["fine", "fine 1024"]]);
   menu("Steps", "steps", [["2", "2"], ["3", "3"], ["4", "4"]]);
 });
-function liveMark() { $("live").classList.toggle("on", live); $("live").setAttribute("aria-pressed", String(live)); }
+/* Live is off whenever the board opens, and the button is what starts the model: ComfyUI on this machine, or a rented
+   card in the cloud. While that is under way it reads "initializing". A card in the cloud costs while it runs, so there
+   Live switches itself off after a minute without a stroke, and Live off is the cloud off too: the board is back on this
+   computer, and the cloud is never on while Live is off. RunPod has no call that stops a card: it stops by itself once
+   the endpoint's idle timeout has passed after its last job. Where that is shorter than Live's minute, the board sends
+   it a tiny job every few seconds while Live is on and no picture is being made (keep); with a minute or more the card
+   stays awake by itself, and keeping it would only make it run longer. */
+const IDLE = 60000, AWAKE = 3000;
+/* Drawing time in the cloud: the time Live is on there (not while it initializes), against the hours bought. The page
+   counts it and hands it to the board's server every ten seconds and when Live goes off; the server keeps the total. */
+let drawnAt = 0, drawnAdd = 0, drawnSent = 0;   // drawnAt: counted up to then, while Live is on; drawnAdd: seconds not yet handed over
+function drawnTick() {
+  const now = Date.now(), on = cloud && live && !warming;
+  if (drawnAt) drawnAdd += (now - drawnAt) / 1000;
+  drawnAt = on ? now : 0;
+  if ((drawnAdd >= 10 || !on && drawnAdd > 0) && now - drawnSent > 10000) {   // at most every ten seconds, also when the server does not take it
+    const s = drawnAdd; drawnAdd = 0; drawnSent = now;
+    post("/api/drawn", { s }).then(j => { if (j.time) { drawTime = { ...j.time, at: Date.now() }; engShow(); } else drawnAdd += s; }).catch(() => { drawnAdd += s; });
+  }
+}
+function timeSpent() { return drawTime ? Math.min(drawTime.bought, drawTime.used + drawnAdd + (drawnAt ? (Date.now() - drawnAt) / 1000 : 0)) : 0; }
+const timeShare = () => drawTime && drawTime.bought ? timeSpent() / drawTime.bought : 0;
+const hm = s => { const m = Math.max(0, Math.floor(s / 60)); return String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0"); };   // seconds as hh:mm
+const timeWords = () => "Drawing time " + hm(timeSpent()) + " / " + hm(drawTime.bought) + " hour";
+function liveMark() {
+  $("live").classList.toggle("on", live && !warming); $("live").classList.toggle("warming", warming); $("live").setAttribute("aria-pressed", String(live));
+  $("live").nextElementSibling.textContent = warming ? "initializing" : "Live";
+}
 liveMark();
-$("live").onclick = () => { live = !live; localStorage.setItem("b2Live", live ? "1" : "0"); liveMark(); if (live) run(); };
-$("reseed").onclick = () => { seed = 1 + Math.floor(Math.random() * 1e9); run(); };
+function liveStop() { live = false; warming = false; drawnTick(); wakeNo++; clearTimeout(runTimer); liveMark(); }
+function liveOff(why) { liveStop(); if (why !== undefined) say(why); if (cloud) useCloud(false); }   // in the cloud Live off is the cloud off too
+async function liveOn() {
+  if (live) return;
+  live = true; const mine = ++wakeNo; usedAt = Date.now();
+  if (!engKnown) { warming = true; liveMark(); await engStatus(); if (mine !== wakeNo) return; }   // just switched, or the board just opened: first the answer that says where the pictures are made
+  if (cloud) {
+    warming = true; liveMark(); say("");
+    let j; try { j = await post("/api/wake", {}); } catch (e) { j = { error: "The board's server did not answer." }; }
+    if (mine !== wakeNo) return;            // switched off again while the card was waking
+    if (j.error) { liveOff(); return say(j.error, "err"); }
+  } else if (!engRun) {
+    warming = true; liveMark(); say("Starting ComfyUI. This takes a little while…");
+    let j; try { j = await post("/api/start_comfy", {}); } catch (e) { j = { error: "The board's server did not answer." }; }
+    if (mine !== wakeNo) return;
+    if (j.error) { liveOff(); return say(j.error, "err"); }
+    engWait = Date.now(); await engStatus();
+    while (mine === wakeNo && !engRun && Date.now() - usedAt < 90000) await new Promise(r => setTimeout(r, 1000));   // engStatus looks every 3 s
+    if (mine !== wakeNo) return;
+    if (!engRun) { liveOff(); return say("ComfyUI did not start within 90 seconds.", "err"); }
+  }
+  warming = false; usedAt = jobAt = Date.now(); liveMark(); run();
+}
+$("live").onclick = () => { if (live) liveOff(""); else liveOn(); };
+setInterval(() => {                        // the drawing time; in the cloud a minute without a stroke switches Live off, and a card that would stop sooner is kept awake
+  drawnTick();
+  if (!cloud || !live || warming) return;
+  if (drawTime && drawTime.bought && timeSpent() >= drawTime.bought) return liveOff("Your drawing time is used up.");
+  if (busy || batch) { usedAt = jobAt = Date.now(); return; }
+  if (Date.now() - usedAt > IDLE) return liveOff("Live switched off after a minute without a stroke.");
+  if (drawTime && drawTime.keep && !keeping && Date.now() - jobAt > AWAKE) { keeping = true; post("/api/keep", {}).catch(() => {}).finally(() => { keeping = false; jobAt = Date.now(); }); }
+}, 1000);
+const needLive = () => cloud && (!live || warming);   // in the cloud one button decides when a card runs
+const NEEDLIVE = () => warming ? "The card is still initializing." : "Press Live first.";
+$("reseed").onclick = () => { seed = 1 + Math.floor(Math.random() * 1e9); if (needLive()) return say(NEEDLIVE()); run(); };
 function small() { const [w, h] = SIZES[model.size], c = el("canvas"); c.width = w; c.height = h; const x = c.getContext("2d"); x.imageSmoothingQuality = "high"; x.drawImage(pad, 0, 0, w, h); return c.toDataURL("image/png"); }
+/* The Result keeps the last pictures the model made, until the page is reloaded. The arrows in its head go back to an
+   earlier one, and a new picture shows at once. The one that is shown is the one that is dragged out. */
+const VARIANTS = 20;
+let variants = [], vat = -1;               // oldest first; vat: the one the Result shows, -1 for none
+function addVariant(r) { variants.push(r); if (variants.length > VARIANTS) variants.shift(); vat = variants.length - 1; result = r; showResult(); }
+function stepVariant(d) { if (!variants.length) return; vat = clamp((vat < 0 ? variants.length : vat) + d, 0, variants.length - 1); result = variants[vat]; showResult(); }
+function dropVariant(r) {                  // a picture leaves the Result: kept on the wall or in the film, or thrown away
+  const i = variants.indexOf(r); if (i >= 0) { variants.splice(i, 1); if (vat > i) vat--; }
+  if (result === r) { result = null; vat = -1; }
+  showResult();
+}
+function clearVariants() { variants = []; vat = -1; result = null; showResult(); }
 function showResult() {
   $("out").hidden = !result; $("rnone").hidden = !!result; if (result) $("out").src = result.image;
   $("rnote").textContent = result ? "not kept · drag it to the wall or into the film" : "";
+  const n = variants.length; $("rsteps").hidden = !(n > 1 || n && !result);
+  $("rcount").textContent = (vat < 0 ? "–" : vat + 1) + " / " + n;
+  $("rprev").disabled = vat === 0; $("rnext").disabled = vat < 0 || vat === n - 1;
 }
+$("rprev").onclick = () => stepVariant(-1); $("rnext").onclick = () => stepVariant(1);
 async function run() {
   clearTimeout(runTimer);
   if (!board || !padReady) return;
@@ -62,22 +138,23 @@ async function run() {
     else if (d) { path = "/api/v2/colour"; doing = "Colouring the sketch once more…"; src = srcOf(s); from = d; body = words; }
     else return say(c ? "Paint some colour on it first: then the model works your strokes in." : "Click a frame in the row, or paint on a new sheet.");
   }
-  if (!engRun) return;                    // ComfyUI is off: the empty Result says so in a small line, and the button at the top
+  if (needLive() || !engRun) return;      // ComfyUI is off: the empty Result says so in a small line, and the button at the top
+  usedAt = Date.now();
   busy = true; again = false; $("rview").classList.add("busy"); say(doing, "busy");
   try {
     if (from) body.image = await picture(from);
     const j = await post(path, body);
-    if (j.error) say(j.error, "err"); else if (ph !== phase) say(""); else { result = { image: j.image, text, row: ph, src }; showResult(); say("Result in " + j.seconds.toFixed(1) + " s"); }
+    if (j.error) { if (j.why === "out") liveOff(); say(j.error, "err"); } else if (ph !== phase) say(""); else { addVariant({ image: j.image, text, row: ph, src }); say(""); }
   } catch (e) { say("The board's server did not answer.", "err"); }
-  busy = false; $("rview").classList.remove("busy");
+  busy = false; usedAt = jobAt = Date.now(); $("rview").classList.remove("busy");
   if (again) run();
 }
-async function keepResult() {            // the result becomes a card of its own; returns its id
-  const id = newId("c"), r = result, j = await post("/api/v2/card", { id, image: r.image });
+async function keepResult(r = result) {  // the picture that was dragged out becomes a card of its own; returns its id
+  const id = newId("c"), j = await post("/api/v2/card", { id, image: r.image });
   if (j.error) { say(j.error, "err"); return null; }
   files[id] = j.file; board.cards[id] = { row: r.row, text: r.text || "" };
   if (r.row === "drawing") board.cards[id].ontop = true; else if (r.src) board.cards[id].src = r.src;   // a colour frame remembers the drawing it came from
-  result = null; showResult();
+  dropVariant(r);
   return id;
 }
 const picture = id => new Promise((done, fail) => {   // a card's picture as the model wants it: 1024 x 576 on white
@@ -105,6 +182,7 @@ async function colourRest() {
   if (batch) { batch.stop = true; return; }
   const r = restList(), row = phaseRow(), b0 = board; if (!r.list.length) return;
   if (!row.style) return say("This row has no look yet. Write one with the button under Live.", "err");
+  if (needLive()) return say(NEEDLIVE(), "err");
   if (!engRun) return say("ComfyUI is off. Start it with the ComfyUI button at the top.", "err");
   await flushPad(); remember(); held = null; const mine = bundo[bundo.length - 1]; batch = { stop: false }; restMark(); let done = 0, err = "";
   for (const { f, p } of r.list) {
@@ -315,6 +393,7 @@ async function placerFind() {            // the model takes the figure out; the 
 }
 async function openPlacer(s, action, fresh) {   // fresh: the frames are still plain copies, so they are drawn over; otherwise what is on them goes to the bin
   closePop(); closePlacer(); if (!s || !s.beats || zoomed() !== s) return;
+  if (needLive()) return say(NEEDLIVE(), "err");
   if (!engRun) return say("ComfyUI is off. Start it with the ComfyUI button at the top, then press Draw frames.", "err");
   const first = s.beats[0].cards.drawing; if (!first || !files[first]) return say("The first frame has no sketch for the model to look at.", "err");
   await flushPad(); const [W, H] = SIZES[model.size], P = placer = { s, who: "", action: action || s.beats.map(b => b.text).filter(Boolean).join(" ") || s.text || "", fresh: !!fresh, box: null, busy: false, end: { x: 0, y: 0, k: 1 } };

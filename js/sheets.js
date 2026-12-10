@@ -29,7 +29,7 @@ function dragStart(src) {
   let url = "";
   if (src.kind === "wall" || src.kind === "binned") url = files[src.id] ? files[src.id].url : "";
   else if (src.kind === "cell") { const f = seq()[src.i], x = isRender(rowOf(src.row)) ? renderOf(f, src.row) : null, id = f.cards[src.row]; url = x ? thumbOf(x) : id && files[id] ? files[id].url : ""; }
-  else if (src.kind === "result") url = result ? result.image : "";
+  else if (src.kind === "result") { src.r = result; url = result ? result.image : ""; }   // the picture shown when the drag began, even if a newer one comes meanwhile
   else if (src.kind === "film") { url = src.image = filmGrab(); if (!url) return false; src.text = filmText(); }   // the picture as it shows at this moment
   const g = $("ghost"), r = src.kind === "row" ? board.rows.find(x => x.key === src.key) : null;   // a row's name is dragged as its word
   g.classList.toggle("word", !!r); g.textContent = r ? rowName(r) : ""; g.style.backgroundImage = url ? 'url("' + url + '")' : "none"; g.hidden = false;
@@ -90,8 +90,8 @@ async function dragEnd(e) {
   } else {
     let id = src.id;
     if (src.kind === "result") {
-      if (h.kind === "bin") { result = null; showResult(); return say("Result thrown away."); }
-      remember(); id = await keepResult(); if (!id) { bundo.pop(); return; }
+      if (h.kind === "bin") { dropVariant(src.r); return say("Result thrown away."); }
+      remember(); id = await keepResult(src.r); if (!id) { bundo.pop(); return; }
     } else if (src.kind === "film") {
       if (h.kind === "bin") return;         // nothing was taken out of the film: there is nothing to throw away
       remember(); id = await keepFilm(src); if (!id) { bundo.pop(); return; }

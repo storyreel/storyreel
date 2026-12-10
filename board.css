@@ -127,6 +127,12 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 #work > section#wdraw { flex-direction: row; gap: 10px; align-items: flex-start; }
 .whead { display: flex; align-items: center; gap: 2px; height: 26px; min-width: 0; }
 .whead .dimtxt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#rsteps { display: inline-flex; align-items: center; margin-left: 6px; }   /* the Result's last pictures: back, which one of how many, forward */
+#rsteps[hidden] { display: none; }
+#rsteps .ic { width: 22px; height: 22px; }
+#rsteps .ic:disabled { opacity: .3; pointer-events: none; }
+#rcount { min-width: 42px; text-align: center; font-size: 11.5px; font-variant-numeric: tabular-nums; }
+html.b7 #rsteps .ic { border-radius: 0; }
 .view { position: relative; aspect-ratio: 16 / 9; border-radius: 3px; overflow: hidden; background: var(--void); }
 .view > img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .view .none { position: absolute; inset: 0; display: grid; place-items: center; color: var(--dim); text-align: center; padding: 0 12px; }
@@ -153,6 +159,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 #mid .cap { font-size: 10.5px; color: var(--dim); text-align: center; line-height: 1.25; background: var(--panel); padding: 2px 0; white-space: pre-line; }
 #live i { width: 9px; height: 9px; border-radius: 50%; background: var(--off); }
 #live.on i { background: var(--live); }
+#live.warming i { background: var(--live); animation: warm 1s ease-in-out infinite alternate; }
+@keyframes warm { from { opacity: .25; } }
 #rview { background: #d8d6d0; }
 #rnone { color: #4a5261; align-content: center; }
 #rnone.off::after { content: "ComfyUI is off"; margin-top: 6px; font-size: 11.5px; opacity: .75; }   /* small, under the empty Result's line, instead of a notice at the top */

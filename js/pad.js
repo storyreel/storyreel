@@ -214,7 +214,7 @@ $("descb").onclick = async () => {       // the model looks at the picture and w
 };
 $("text").oninput = () => {
   const s = curShot(), c = curCard(), v = $("text").value; if (s) s.text = v; else if (c) c.text = v; else return;
-  saveBoard(); if (live) { clearTimeout(runTimer); runTimer = setTimeout(run, 900); }
+  saveBoard(); usedAt = Date.now(); if (live) { clearTimeout(runTimer); runTimer = setTimeout(run, 900); }
 };
-$("text").addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); run(); } });
+$("text").addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); if (needLive()) return say(NEEDLIVE()); run(); } });
 $("sname").oninput = () => { const s = curShot(); if (!s || zoom) return; s.name = $("sname").value.slice(0, 60) || "Shot"; saveBoard(); const c = document.querySelector('#rows .cell[data-i="' + board.shots.indexOf(s) + '"] > .nm'); if (c) c.textContent = s.name; };

@@ -154,7 +154,7 @@ const colouring = () => phase !== "drawing";
 const ver = id => files[id] ? (files[id].url.match(/[?&]v=(\d+)/) || [])[1] || "" : "";   // the state of a card's picture file
 const srcOf = s => s && s.cards.drawing && files[s.cards.drawing] ? s.cards.drawing + "@" + ver(s.cards.drawing) : "";   // "this shot's drawing as it is now"
 function isStale(s, id) { const c = board.cards[id], d = s.cards.drawing; return !!(c && c.src && d && files[d] && c.src !== d + "@" + ver(d)); }   // a colour frame made from another drawing, or from an earlier state of this one
-function setPhase(key) { if (key === phase) return; phase = key; result = null; showResult(); phaseUI(); }
+function setPhase(key) { if (key === phase) return; phase = key; clearVariants(); phaseUI(); }
 /* ---------- rows open and close ----------
    A click on a row's name opens it: the row stands tall, the shots' tools sit on it (cuts, blends, duplicate, the + on a
    beat), and a sketch or colour row is then the row that is drawn in. A click on a frame only picks its shot. A click
@@ -189,8 +189,8 @@ function phaseLabels() {                 // the words that name the phase and it
   $("tdraw").textContent = rowName(r); $("wdraw").setAttribute("aria-label", rowName(r));
   $("rnone").textContent = col ? "Click an empty frame, or paint: the coloured picture appears here." : "Draw, and the completed sketch appears here.";
   $("wlbl").textContent = "Wall · " + rowName(r);
-  $("live").title = col ? "Live: the model colours an empty frame as soon as you click it, and works your paint in after every stroke. Off: run once with the result's refresh."
-    : "Live: the result follows every stroke. Off: run once with the result's refresh, or with Enter in the description.";
+  $("live").title = col ? "Live: the model colours an empty frame as soon as you click it, and works your paint in after every stroke. Pressing it starts the model."
+    : "Live: starts the model, and the result follows every stroke.";
   modelCap();
 }
 function phaseUI() {                     // everything that differs between drawing and colouring
@@ -363,7 +363,7 @@ async function boardUndo() {
   await flushPad(); if (playing) pause(); const at = zoomAt() + t;   // the playhead's place in the film
   board = JSON.parse(u.b); zoom = u.zoom || null; norm(); cur = u.cur; if (!bundo.length) lastEdit = "draw";
   const ph = board.rows.some(r => r.key === u.phase) ? u.phase : "drawing";   // back in the phase, and in or out of the shot, the change was made in
-  if (ph !== phase) { phase = ph; result = null; showResult(); phaseUI(); } else phaseLabels();
+  if (ph !== phase) { phase = ph; clearVariants(); phaseUI(); } else phaseLabels();
   tall = rowOn(rowOf(u.tall)) ? u.tall : null;   // and the row that was open then
   t = target = clamp(at - zoomAt(), 0, total()); monKey = ""; zoomUI(); layout(); wallDraw(); loadPad(); saveBoard(true); say("Taken back.");
 }

@@ -19,7 +19,7 @@
   </span>
   <button class="txt" id="eng" title="ComfyUI">
     <svg width="22" height="22" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="14" fill="none" style="stroke: var(--track)" stroke-width="4"></circle><circle id="engarc" cx="18" cy="18" r="14" fill="none" style="stroke: var(--arc)" stroke-width="4" stroke-dasharray="0 88" transform="rotate(-90 18 18)"></circle></svg>
-    <span id="engtxt">ComfyUI</span>
+    <span id="engtxt">ComfyUI off</span>
   </button>
   <span class="grp">
   <button class="ring" id="expb" aria-label="Export" title="Export: video, After Effects, contact sheet, audio plan, and the storyboard's frame rate"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4M8 8l4-4 4 4M5 14v5h14v-5"></path></svg></button>
@@ -109,11 +109,11 @@
       </div>
     </section>
     <div id="mid" role="separator" aria-orientation="vertical" title="Drag to resize">
-      <div><button class="ring solid" id="live" aria-label="Live" title="Live: the result follows every stroke. Off: run once with the result's refresh, or with Enter in the description."><i></i></button><span class="cap">Live</span></div>
+      <div><button class="ring solid" id="live" aria-label="Live" title="Live: starts the model, and the result follows every stroke."><i></i></button><span class="cap">Live</span></div>
       <div><button class="ring solid" id="modelb" aria-label="Model settings" title="Look, size, steps"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"></path><circle cx="16" cy="7" r="2"></circle><circle cx="10" cy="17" r="2"></circle></svg></button><span class="cap" id="modelcap"></span></div>
     </div>
     <section id="wres" aria-label="Result">
-      <div class="whead"><span class="lbl">Result</span><span class="sp"></span><span id="rnote" class="dimtxt"></span></div>
+      <div class="whead"><span class="lbl">Result</span><span id="rsteps" hidden><button class="ic" id="rprev" aria-label="An earlier picture" title="An earlier picture"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg></button><span id="rcount" class="dimtxt"></span><button class="ic" id="rnext" aria-label="A later picture" title="A later picture"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg></button></span><span class="sp"></span><span id="rnote" class="dimtxt"></span></div>
       <div class="view" id="rview">
         <img id="out" alt="" draggable="false" hidden><div class="none" id="rnone">Draw, and the completed sketch appears here.</div>
         <div class="corner"><button class="ic" id="reseed" aria-label="Run again: a new variation" title="Run again: a new variation"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"></path></svg></button></div>
