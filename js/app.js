@@ -210,7 +210,7 @@ function rowLine(node, key) {            // the line under a row: the open row's
 
 /* ---------- ComfyUI: is it running, how full is the graphics memory, start and stop ---------- */
 const gb = n => (n / 2 ** 30).toFixed(1);
-let engAsk = null, engKnown = false, engNo = 0, engFirst = true, cloudKey = "";   // cloudKey: this board's key in the cloud; the drawing time sits on it, like on a gift card
+let engAsk = null, engKnown = false, engNo = 0, engFirst = true, cloudKey = "", cloudBuy = "";   // cloudKey: this board's key in the cloud; the drawing time sits on it, like on a gift card. cloudBuy: the cloud's page for buying time
 function engStatus(fresh) {                // one question at a time: who asks meanwhile shares its answer. fresh: the cloud was just switched, so a question asked before that is not waited for
   if (fresh) { engNo++; engAsk = null; }
   if (!engAsk) { const q = engLook(engNo).finally(() => { if (engAsk === q) engAsk = null; }); engAsk = q; }
@@ -224,7 +224,7 @@ async function engLook(no) {
   engKnown = true;
   const was = engRun; engRun = !!s.running; cloud = !!s.cloud; canCloud = !!s.can_cloud;
   if (engRun && engWait > 0) { engWait = 0; if (!was) say("ComfyUI is running."); } if (!engRun && engWait < 0) engWait = 0;
-  engMem = s.total ? s.used / s.total : 0; drawTime = s.time ? { ...s.time, at: Date.now() } : null; cloudKey = s.key || "";
+  engMem = s.total ? s.used / s.total : 0; drawTime = s.time ? { ...s.time, at: Date.now() } : null; cloudKey = s.key || ""; cloudBuy = s.buy || "";
   engInfo = s.total ? "Graphics memory in use, by every program: " + gb(s.used) + " of " + gb(s.total) + " GB" : "";
   engShow();
   return s;
@@ -264,7 +264,12 @@ $("eng").onclick = async () => { if (!engKnown) await engStatus(); pop($("eng"),
   if (engRun) { const f = el("button", "txt"); f.textContent = "Free memory"; f.title = "ComfyUI lets go of its loaded models. The next picture takes a few seconds longer."; f.onclick = async () => { closePop(); const j = await post("/api/free", {}); say(j.error || "ComfyUI let go of its models.", j.error ? "err" : ""); setTimeout(engStatus, 800); }; p.append(f); }
   if (engInfo) { const n = el("span", "dimtxt"); n.textContent = engInfo; p.append(n); }
 }); };
-function keyItems(p) {                     // one quiet item: the key matters only for another computer, a new one, or a gift
+function keyItems(p) {                     // buying time for this board's key; and one quiet item for the key, which matters only for another computer, a new one, or a gift
+  if (cloudBuy && cloudKey) {
+    const b = el("button", "txt"); b.textContent = "Buy Time…"; b.title = "Opens the page for buying drawing time for this board's key, in a new tab";
+    b.onclick = () => { closePop(); window.open(cloudBuy + "#" + cloudKey, "_blank", "noopener"); };
+    p.append(b);
+  }
   const k = el("button", "txt"); k.textContent = "Key…"; k.title = "The key your drawing time is on: copy it, or use another one";
   k.onclick = () => { closePop(); keyBox(); };
   p.append(k);

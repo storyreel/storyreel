@@ -87,7 +87,7 @@ $("live").onclick = () => { if (live) liveOff(""); else liveOn(); };
 setInterval(() => {                        // the drawing time; in the cloud a minute without a stroke switches Live off, and a card that would stop sooner is kept awake
   drawnTick();
   if (!cloud || !live || warming) return;
-  if (drawTime && drawTime.bought && timeSpent() >= drawTime.bought) return liveOff("Your drawing time is used up.");
+  if (drawTime && drawTime.bought && timeSpent() >= drawTime.bought) return liveOff("Your drawing time is used up." + (cloudBuy ? " Buy Time… in the Cloud menu gets more." : ""));
   if (busy || batch) { usedAt = jobAt = Date.now(); return; }
   if (Date.now() - usedAt > IDLE) return liveOff("Live switched off after a minute without a stroke.");
   if (drawTime && drawTime.keep && !keeping && Date.now() - jobAt > AWAKE) { keeping = true; post("/api/keep", {}).catch(() => {}).finally(() => { keeping = false; jobAt = Date.now(); }); }
