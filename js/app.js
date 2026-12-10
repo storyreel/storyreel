@@ -264,21 +264,41 @@ $("eng").onclick = async () => { if (!engKnown) await engStatus(); pop($("eng"),
   if (engRun) { const f = el("button", "txt"); f.textContent = "Free memory"; f.title = "ComfyUI lets go of its loaded models. The next picture takes a few seconds longer."; f.onclick = async () => { closePop(); const j = await post("/api/free", {}); say(j.error || "ComfyUI let go of its models.", j.error ? "err" : ""); setTimeout(engStatus, 800); }; p.append(f); }
   if (engInfo) { const n = el("span", "dimtxt"); n.textContent = engInfo; p.append(n); }
 }); };
-function keyItems(p) {                     // the key works on any computer: Copy Key here, Use a Key there (or a key someone gave you)
-  if (cloudKey) {
-    const c = el("button", "txt"); c.textContent = "Copy Key"; c.title = cloudKey + " · on another computer: Use a Key";
-    c.onclick = async () => { closePop(); try { await navigator.clipboard.writeText(cloudKey); say("Key copied."); } catch (e) { say("Your key: " + cloudKey); } };
-    p.append(c);
-  }
-  const u = el("button", "txt"); u.textContent = "Use a Key…"; u.title = "A key with drawing time on it: your own from another computer, or a gift";
-  u.onclick = async () => {
-    closePop(); const v = prompt("Paste the key. This board then draws with the time on it."); if (!v || !v.trim()) return;
-    let j; try { j = await post("/api/cloud", { key: v.trim() }); } catch (e) { j = { error: "The board's server did not answer." }; }
-    if (j.error) return say(j.error, "err");
-    cloudKey = j.key; if (j.time) drawTime = { ...j.time, at: Date.now() }; engShow();
-    say(j.same ? "This board already uses that key." : "This board uses that key now. " + (drawTime ? timeWords() + "." : ""));
-  };
-  p.append(u);
+function keyItems(p) {                     // one quiet item: the key matters only for another computer, a new one, or a gift
+  const k = el("button", "txt"); k.textContent = "Key…"; k.title = "The key your drawing time is on: copy it, or use another one";
+  k.onclick = () => { closePop(); keyBox(); };
+  p.append(k);
+}
+function keyBox() {                        // this board's key, to copy; and a field for another key (your own from another computer, or a gift)
+  pop($("eng"), n => {
+    n.style.width = "330px";
+    const head = el("span", "lbl"); head.textContent = "Key"; n.append(head);
+    if (cloudKey) {
+      const code = el("code", "rpath"), acts = el("div", "racts"), cp = el("button", "txt"), note = el("span", "dimtxt");
+      code.textContent = cloudKey;
+      cp.textContent = "Copy"; cp.onclick = async () => { const ok = await copyText(cloudKey); cp.textContent = ok ? "Copied" : "Could not copy: mark the key and press Ctrl+C"; if (ok) setTimeout(() => { cp.textContent = "Copy"; }, 1600); };
+      acts.append(cp);
+      note.textContent = "Your drawing time is on this key. To draw with it on another computer, paste it there.";
+      n.append(code, acts, note, el("div", "rule"));
+    } else {
+      const note = el("span", "dimtxt"); note.textContent = "This board gets its key the first time the cloud is switched on."; n.append(note);
+    }
+    const row = el("label"), field = el("input"), use = el("button", "txt"), err = el("span", "dimtxt");
+    field.type = "text"; field.placeholder = cloudKey ? "Paste another key" : "Paste a key"; field.spellcheck = false; field.autocomplete = "off";
+    use.textContent = "Use"; err.hidden = true; err.style.color = "var(--err)";
+    const go = async () => {
+      const v = field.value.trim(); if (!v) return field.focus();
+      use.disabled = true; let j;
+      try { j = await post("/api/cloud", { key: v }); } catch (e) { j = { error: "The board's server did not answer." }; }
+      use.disabled = false;
+      if (j.error) { err.textContent = j.error; err.hidden = false; return; }
+      cloudKey = j.key; if (j.time) drawTime = { ...j.time, at: Date.now() }; closePop(); engShow();
+      say(j.same ? "This board already uses that key." : "This board uses that key now. " + (drawTime ? timeWords() + "." : ""));
+    };
+    use.onclick = go; field.onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); go(); } };
+    field.oninput = () => { err.hidden = true; };
+    row.append(field, use); n.append(row, err);
+  });
 }
 
 /* ---------- projects: the app and the film are separate, and a project is a folder ----------
