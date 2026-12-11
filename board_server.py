@@ -1655,6 +1655,38 @@ def inflight():
                    if not p.startswith("/api/inflight")), key=lambda r: -r["seconds"])
 
 
+PAGES = {"open": set(), "seen": False, "closed": 0.0}   # the pages that are open in a browser now, as they said themselves
+
+
+def page_says(body):
+    """A page says that it opened or that it is closing (js/alive.js)."""
+    pid = str(body.get("id", ""))[:40]
+    if body.get("open"):
+        PAGES["open"].add(pid)
+        PAGES["seen"] = True
+    else:
+        PAGES["open"].discard(pid)
+        PAGES["closed"] = time.time()
+    return {"pages": len(PAGES["open"])}
+
+
+def stop_with_board(grace=8):
+    """Ends this server once the last page is closed, and the ComfyUI it started with it: start_board.bat starts the
+    server without a window, so closing the board is the way to stop it. Only a page that says it is closing counts: a
+    page that sleeps in the background, or a computer that sleeps, says nothing. F5 and a move to another page (Setup)
+    close one page and open the next, so the server waits a few seconds, and it never ends in the middle of a request."""
+    while True:
+        time.sleep(1)
+        if PAGES["seen"] and not PAGES["open"] and time.time() - PAGES["closed"] > grace and not INFLIGHT:
+            p = COMFY_PROC[0]
+            if p is not None and p.poll() is None:
+                try:
+                    quiet(["taskkill", "/PID", str(p.pid), "/T", "/F"], timeout=10)
+                except Exception:
+                    pass
+            os._exit(0)
+
+
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
@@ -1781,6 +1813,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(403, {"error": "local only"})
         try:
             raw = self.rfile.read(int(self.headers.get("Content-Length", 0)))
+            if self.path == "/api/page":
+                return self.reply(200, page_says(json.loads(raw)))
             if self.path == "/api/project":
                 return self.reply(200, open_project(json.loads(raw)))
             if self.path == "/api/dirs":
@@ -1850,5 +1884,7 @@ if __name__ == "__main__":
         sys.path.insert(0, HERE)             # ComfyUI's own Python does not look beside the script
         import cloud_door
         cloud_door.plug(sys.modules[__name__])
+    if "--stop-with-board" in sys.argv:      # start_board.bat: no window to close, so the server ends with the board's last page
+        threading.Thread(target=stop_with_board, daemon=True).start()
     print("Storyreel on http://127.0.0.1:%d" % PORT, flush=True)
     ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()

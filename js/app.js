@@ -351,57 +351,85 @@ addEventListener("message", e => {         // the cloud's page in the Drawing ti
   }
 });
 
-/* ---------- projects: the app and the film are separate, and a project is a folder ----------
-   The film's name at the top opens this window: the folders opened before, a folder to open as it is, or a new one to
-   make. With no project open it stays until one is chosen. Before another project opens, everything of this film is
-   written; then the page loads again, so nothing of the film that was open is left on it. */
+/* ---------- films: the app and the film are separate, and a film is a folder ----------
+   The film's name at the top opens this window. It is short: the films opened before, and a name to make a new one,
+   with the folder it will be made in. The folders of this computer show only when asked for: to pick where the new
+   film goes, or to open a folder that is not in the list. With no film open the window stays until one is chosen.
+   Before another film opens, everything of this film is written; then the page loads again, so nothing of the film
+   that was open is left on it. */
 const FOLDER = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.5V18a1.5 1.5 0 0 0 1.5 1.5h15A1.5 1.5 0 0 0 21 18V9a1.5 1.5 0 0 0-1.5-1.5H12l-2-2.5H4.5A1.5 1.5 0 0 0 3 6.5z"></path></svg>';
-async function openProjects(must) {        // must: no project is open, so the window stays until one is chosen
+async function openProjects(must) {        // must: no film is open, so the window stays until one is chosen
   if ($("picker")) return;
   let st; try { st = await (await fetch("/api/project")).json(); } catch (e) { return say("The board's server did not answer.", "err"); }
   closePop();
-  const veil = el("div"), w = el("div", "pop"), head = el("div", "th"), hint = el("div", "dimtxt"), err = el("div", "dimtxt err");
-  veil.id = "veil"; w.id = "picker"; w.setAttribute("role", "dialog"); w.setAttribute("aria-modal", "true"); w.setAttribute("aria-label", "Projects"); if (must) w.dataset.must = "1";
-  head.append(Object.assign(el("b"), { textContent: "Projects" }), el("span", "sp"));
+  const veil = el("div"), w = el("div", "pop"), head = el("div", "th"), err = el("div", "dimtxt err");
+  veil.id = "veil"; w.id = "picker"; w.setAttribute("role", "dialog"); w.setAttribute("aria-modal", "true"); w.setAttribute("aria-label", "Films"); if (must) w.dataset.must = "1";
+  head.append(Object.assign(el("b"), { textContent: "Films" }), el("span", "sp"));
   if (!must) {
     const x = el("button", "ic"); x.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg>';
     x.ariaLabel = x.title = "Close"; x.onclick = veil.onclick = closeProjects; head.append(x);
   }
-  hint.textContent = "A project is a folder. The board keeps a film's storyboard and music inside it, so a project can be copied or backed up as it is.";
-  w.append(head, hint);
-  if (st.recent.length) {
-    const list = el("div", "list"); w.append(Object.assign(el("div", "lbl"), { textContent: "Opened before" }), list);
-    for (const r of st.recent) {
-      const b = el("button", "txt"), here = r.path === st.project;
-      b.append(Object.assign(el("span"), { textContent: r.name }), Object.assign(el("small"), { textContent: here ? "open now" : r.there ? r.path : "not found: " + r.path }));
-      b.title = r.path; b.disabled = here || !r.there; b.onclick = () => useProject({ path: r.path }, err); list.append(b);
-    }
+  const base = p => p.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || p;   // a folder's own name
+  const join = (p, n) => p.replace(/[\\/]+$/, "") + (/\\|^[A-Za-z]:/.test(p) ? "\\" : "/") + n;
+
+  // the films opened before: one line each, a click opens it
+  const films = el("div", "rows");
+  for (const r of st.recent) {
+    const b = el("button", "frow"), here = r.path === st.project;
+    b.append(Object.assign(el("i"), { textContent: here ? "✓" : "" }), Object.assign(el("span"), { textContent: r.name }),
+             Object.assign(el("small"), { textContent: here ? "open" : r.there ? r.path.replace(/[\\/][^\\/]+$/, "") : "not found" }));   // the folder it lies in; the whole path is in the title
+    b.title = r.path; b.disabled = here || !r.there; b.classList.toggle("on", here); b.onclick = () => useProject({ path: r.path }, err); films.append(b);
   }
-  const row = el("div", "here"), up = el("button"), at = el("code"), dirs = el("div", "list"), note = el("div", "dimtxt");
-  const acts = el("div", "acts"), open = el("button", "pri"), fresh = el("div", "new"), nl = el("label"), name = el("input"), make = el("button");
-  let folder = "", above = null;
+  if (!st.recent.length) films.append(Object.assign(el("div", "dimtxt"), { textContent: "No film yet. Give the first one a name." }));
+
+  // a new film: its name, and the folder that will be made for it
+  const fresh = el("div", "new"), name = el("input"), make = el("button", "pri"), where = el("div", "where"), at = el("code"), change = el("button", "lnk"), other = el("button", "lnk");
+  let home = st.project ? st.project.replace(/[\\/][^\\/]+$/, "") : "";     // a new film goes beside the open one
+  if (/^[A-Za-z]:$/.test(home)) home += "\\";
+  if (!home) try {                         // the first film: into Documents, or the home folder
+    const top = await post("/api/dirs", { path: "" }), h = top.dirs[top.dirs.length - 1];
+    if (h) home = ((await post("/api/dirs", { path: h.path })).dirs.find(d => /^documents$/i.test(d.name)) || h).path;
+  } catch (e) {}
+  const whereUI = () => { at.textContent = home ? join(home, name.value.trim() || "…") : "Choose where it goes"; make.disabled = !home; };
+  name.type = "text"; name.maxLength = 60; name.placeholder = "Name"; name.setAttribute("aria-label", "Name of the new film"); name.oninput = () => { err.textContent = ""; whereUI(); };
+  make.textContent = "Create";
+  make.onclick = () => { if (!name.value.trim()) { err.textContent = "Give the new film a name."; name.focus(); return; } useProject({ path: home, name: name.value, create: true }, err); };
+  name.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); make.click(); } });
+  change.textContent = "Change…"; change.title = "Pick the folder the new film is made in"; change.onclick = () => browse("where");
+  other.textContent = "Open a folder…"; other.title = "Open a film that is not in the list, or start one in a folder you already have"; other.onclick = () => browse("open");
+  fresh.append(name, make); where.append(Object.assign(el("span"), { textContent: "Folder" }), at, change);
+
+  // the folders of this computer, only when asked for. Its main button says what it does, and to which folder
+  const br = el("div", "browse"), bl = el("div", "lbl"), row = el("div", "here"), up = el("button", "lnk"), cur = el("code"), dirs = el("div", "rows"), acts = el("div", "acts"), pick = el("button", "pri"), cancel = el("button", "lnk");
+  let mode = "", folder = "", above = null, holds = false;
+  const pickUI = () => {
+    pick.disabled = !folder;
+    pick.textContent = mode === "where" ? (folder ? "Put it in " + base(folder) : "Put it here") : !folder ? "Open" : holds ? "Open " + base(folder) : "Start a film in " + base(folder);
+  };
   const go = async p => {
     let j; try { j = await post("/api/dirs", { path: p || "" }); } catch (e) { err.textContent = "The board's server did not answer."; return; }
-    folder = j.path; above = j.parent; at.textContent = j.path || "This computer"; up.disabled = j.parent === null; open.disabled = make.disabled = name.disabled = !j.path;
-    note.textContent = !j.path ? "Go into a folder to open it or to make a project in it." : j.board ? "This folder already holds a storyboard: it opens as it is." : "No storyboard here yet: an empty one starts when you open it.";
+    folder = j.path; above = j.parent; holds = j.board; cur.textContent = j.path || "This computer"; up.disabled = j.parent === null; pickUI();
     dirs.textContent = ""; dirs.scrollTop = 0;
     for (const d of j.dirs) {
-      const b = el("button", "txt"); b.innerHTML = FOLDER; b.append(Object.assign(el("span"), { textContent: d.name }));
-      if (d.board) b.append(Object.assign(el("small"), { textContent: "storyboard" }));
+      const b = el("button", "frow"); b.innerHTML = FOLDER; b.append(Object.assign(el("span"), { textContent: d.name }));
+      if (d.board) b.append(Object.assign(el("small"), { className: "film", textContent: "film" }));
       b.onclick = () => go(d.path); dirs.append(b);
     }
     if (!j.dirs.length) dirs.append(Object.assign(el("div", "dimtxt"), { textContent: "No folders inside." }));
   };
-  up.textContent = "↑ Up"; up.onclick = () => go(above || ""); row.append(up, at);
-  open.textContent = "Open this folder"; open.onclick = () => useProject({ path: folder }, err); acts.append(open, note);
-  name.type = "text"; name.maxLength = 60; name.placeholder = "Its name"; make.textContent = "Create it in this folder";
-  make.onclick = () => useProject({ path: folder, name: name.value, create: true }, err);
-  name.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); make.click(); } });
-  nl.append(Object.assign(el("span"), { textContent: "New project" }), name); fresh.append(nl, make);
-  w.append(Object.assign(el("div", "lbl"), { textContent: "Open a folder, or make a new one" }), row, dirs, acts, fresh, err);
-  document.body.append(veil, w);
-  const top = st.project ? st.project.replace(/[\\/][^\\/]+$/, "") : "";   // start beside the open film
-  await go(/^[A-Za-z]:$/.test(top) ? top + "\\" : top);
+  const browse = async m => {
+    if (!br.hidden && mode === m) { br.hidden = true; return; }             // the same button again closes it
+    mode = m; bl.textContent = m === "where" ? "Where the new film goes" : "Open a folder"; err.textContent = "";
+    await go(home); br.hidden = false; br.scrollIntoView({ block: "nearest" });
+  };
+  up.textContent = "↑"; up.title = up.ariaLabel = "The folder above"; up.onclick = () => go(above || "");
+  cancel.textContent = "Cancel"; cancel.onclick = () => { br.hidden = true; };
+  pick.onclick = () => { if (mode === "where") { home = folder; br.hidden = true; whereUI(); name.focus(); } else useProject({ path: folder }, err); };
+  row.append(up, cur); acts.append(pick, cancel); br.append(bl, row, dirs, acts); br.hidden = true;
+
+  w.append(head, films, Object.assign(el("div", "lbl"), { textContent: "New film" }), fresh, where, other, br, err);
+  document.body.append(veil, w); whereUI();
+  if (must || !st.recent.length) name.focus();
 }
 function closeProjects() { const w = $("picker"); if (w) { w.remove(); $("veil").remove(); } }
 async function useProject(body, err) {
@@ -461,10 +489,10 @@ addEventListener("beforeunload", () => { flushPad(); });
   let j; try { j = await (await fetch("/api/v2/board")).json(); } catch (e) { j = { error: "The board's server did not answer." }; }
   if (!j.board) {
     $("projname").textContent = "No project";
-    if (j.no_project) { say("No project is open yet. Open a folder, or make a new one."); openProjects(true); } else say(j.error || "Could not open the board.", "err");
+    if (j.no_project) { say("No film is open yet."); openProjects(true); } else say(j.error || "Could not open the board.", "err");
     return;
   }
-  board = j.board; root = j.root || ""; norm(); files = j.files; looks = j.looks || {}; tracks = j.tracks || []; $("projname").textContent = j.project; document.title = j.project + " · Storyreel";
+  board = j.board; root = j.root || ""; norm(); files = j.files; looks = j.looks || {}; tracks = j.tracks || []; $("projname").textContent = j.project;
   canRender = !!j.renders; rfolders = j.folders || []; setRenders(j.renders);
   setInterval(() => { if (!document.hidden && view === "board") lookRenders(); }, 4000);   // what the render rows show is saved by other programs: look again now and then, and when you come back to the board
   addEventListener("focus", () => lookRenders()); document.addEventListener("visibilitychange", () => { if (!document.hidden) lookRenders(); });

@@ -3,13 +3,16 @@
 <head>
 <meta charset="utf-8">
 <title>Storyreel</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='3' fill='%231a1b1e'/%3E%3Crect x='5' y='5' width='22' height='3' fill='%23b58d78'/%3E%3Crect x='5' y='11' width='22' height='10' fill='%23e6e7ea'/%3E%3Crect x='5' y='24' width='22' height='3' fill='%23b58d78'/%3E%3C/svg%3E">
+<meta name="theme-color" content="#1a1b1e">
 <link rel="stylesheet" href="/board.css">
 <script src="/js/look.js"></script>
+<script src="/js/alive.js"></script>
 </head>
 <body>
 <header id="top">
   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true" style="color: var(--acc)"><rect x="2.5" y="5.5" width="19" height="13" rx="1.5"></rect><path d="M9 5.5v13M15 5.5v13"></path></svg>
-  <button class="txt" id="proj" title="Projects: open another film, or start a new one"><span id="projname">…</span><svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5"></path></svg></button>
+  <button class="txt" id="proj" title="Films: open another film, or start a new one"><span id="projname">…</span><svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5"></path></svg></button>
   <span id="saved">saved</span>
   <span class="sp"></span>
   <nav id="tabs" aria-label="View"><button class="tab on" data-v="board">Board</button><button class="tab" data-v="script" title="The film's story, shot by shot, with its cast and its looks">Script</button><button class="tab" data-v="music" title="The film's music: its track and tempo, and making music in parts">Music</button></nav>
