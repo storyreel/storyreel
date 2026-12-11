@@ -69,8 +69,8 @@ Steps:
 1. Unpack ComfyUI anywhere.
 2. Download [Storyreel.zip](https://github.com/storyreel/storyreel/releases/latest/download/Storyreel.zip), the newest version, and unpack it anywhere. Or `git clone https://github.com/storyreel/storyreel.git`.
 3. Drag your ComfyUI folder (the one that holds `python_embeded`) onto `start_board.bat`. The board opens at `http://127.0.0.1:8190` and asks for a folder for your first film. Pick one, or make a new one.
-4. In the board, open **Setup** (top right). Enter the ComfyUI folder and save it. From now on a double click on `start_board.bat` is enough.
-5. Setup lists the model files: which are there, which are missing, where each one goes, and its official download link. Download the three for "Complete drawings".
+4. In the board, open **Setup** (top right) and choose your ComfyUI folder. From now on a double click on `start_board.bat` is enough.
+5. Press **Install**. Setup fetches the model files for "Complete drawings"; tick the other lines if you want them too. You can also download the files yourself: Setup lists them with their official links.
 6. Start ComfyUI with the **ComfyUI** button at the top of the board, and draw.
 
 ## Where your film lives
@@ -85,7 +85,7 @@ Copy the folder and you have a backup. Settings that belong to your computer (th
 
 ## The models
 
-Storyreel downloads nothing by itself and ships no model. Setup links to the official files:
+Storyreel ships no model. When you press Install, Setup fetches them from their official places:
 
 - [FLUX.2 klein 4B](https://huggingface.co/black-forest-labs/FLUX.2-klein-4b-fp8) by Black Forest Labs completes the drawings. Apache 2.0.
 - Its text encoder, [Qwen3 4B](https://huggingface.co/Qwen/Qwen3-4B). Apache 2.0.
