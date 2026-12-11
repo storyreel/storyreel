@@ -229,54 +229,67 @@ async function engLook(no) {
   engShow();
   return s;
 }
-function engShow() {                       // the button at the top: ComfyUI on this computer with its graphics memory in the ring, or the cloud with the drawing time used
+function engShow() {                       // the button at the top: ComfyUI on this computer with its graphics memory in the ring, or the cloud with the drawing time used. Its words are engName's, in live.js
   $("rnone").classList.toggle("off", !engRun);
-  const wait = engWait && Date.now() - Math.abs(engWait) < 90000;
   $("engarc").setAttribute("stroke-dasharray", (88 * (cloud ? timeShare() : engMem)).toFixed(1) + " 88");
-  $("engtxt").textContent = cloud ? "Cloud" : wait ? (engWait > 0 ? "ComfyUI starting…" : "ComfyUI stopping…") : engRun ? "ComfyUI on" : "ComfyUI off";
-  $("eng").title = cloud ? (drawTime ? timeWords() : "Pictures are made in the cloud") + " · click for more"
+  $("eng").title = cloud ? (warming ? "A card in the cloud is initializing" : drawTime ? timeWords() : "Pictures are made in the cloud") + " · click for more"
     : (engRun ? "ComfyUI is running" : "ComfyUI is not running") + (engInfo ? " · " + engInfo : "") + " · click for more";
   liveMark(); timeShow();
 }
 async function useCloud(on) {              // the cloud starts with Live on, so a card is started at once, and goes off with Live
   let j; try { j = await post("/api/cloud", { on }); } catch (e) { j = { error: "The board's server did not answer." }; }
   if (j.error) return say(j.error, "err");
-  liveStop(); engWait = 0; if (popEl && popEl.dataset.for === "eng") closePop();   // a menu opened before the switch would say the wrong thing
-  cloud = on; if (!on) engRun = false; engKnown = false; engShow();   // shown at once; the answer below says the rest (with ComfyUI off it takes a moment)
+  liveStop(); engWait = 0;
+  cloud = warming = on; if (!on) engRun = false; engKnown = false; engShow();   // shown at once ("Cloud initializing…" until the card is awake); the answer below says the rest (with ComfyUI off it takes a moment)
   await engStatus(true);
   if (on) liveOn();
 }
-$("eng").onclick = async () => { if (!engKnown) await engStatus(); pop($("eng"), p => {   // one menu in both places; in the cloud it only switches the cloud off, and the drawing time is in it either way
-  if (canCloud) {                           // the cloud switch, and beside it the drawing time on this board's key
-    const on = !cloud, row = el("div", "cline"), c = el("button", "txt");
-    c.textContent = on ? "Switch Cloud On" : "Switch Cloud Off"; c.onclick = () => { closePop(); useCloud(on); }; row.append(c);
-    if (cloudKey && cloudBuy) {             // its window has the packs to buy, and the key
-      const t = el("button", "txt tline"), a = el("span"), w = el("span", "dimtxt");
-      a.textContent = "Drawing time"; w.textContent = drawTime ? hm(timeSpent()) + " / " + hm(drawTime.bought) : "";
+/* The ComfyUI menu has the same lines every time: Cloud with the drawing time beside it, ComfyUI Local with Free
+   memory, then the graphics memory. A ✓ says which one makes the pictures, "initializing…" or "starting…" that it is
+   on its way, and grey that a thing cannot be used now. A click on Cloud or ComfyUI Local switches it on or off. */
+$("eng").onclick = async () => { if (!engKnown) await engStatus(); pop($("eng"), p => {
+  const line = () => el("div", "cline"), onoff = (name, row) => { const b = el("button", "txt onoff"), m = el("i"); b.append(name, m); row.append(b); return [b, m]; };
+  let c = null, cm = null, t = null, tw = null;
+  if (canCloud) {                           // the cloud, and beside it the drawing time on this board's key (the key comes the first time the cloud is on)
+    const row = line(); [c, cm] = onoff("Cloud", row);
+    c.onclick = () => { closePop(); useCloud(!cloud); };
+    if (cloudBuy) {                         // its window has the packs to buy, and the key
+      const a = el("span"); t = el("button", "txt tline"); tw = el("span", "dimtxt"); a.textContent = "Drawing time"; t.append(a, tw);
       t.title = "The drawing time on this board's key: buy more, or copy the key"; t.onclick = () => { closePop(); openTime(); };
-      t.append(a, w); row.append(t);
+      row.append(t);
     }
     p.append(row);
   }
-  if (cloud) return;                        // this computer's ComfyUI does not draw while the cloud is on
-  const b = el("button", "txt"); b.textContent = engRun ? "Stop ComfyUI Local" : "Start ComfyUI Local";
-  b.onclick = async () => {
-    closePop();
-    if (!engRun) { if (warming) return; liveOff(); return liveOn(); }   // starting ComfyUI switches Live on, as Live starts ComfyUI
+  const row = line(), [l, lm] = onoff("ComfyUI Local", row), f = el("button", "txt"), info = el("span", "dimtxt");
+  l.onclick = async () => {
+    closePop(); if (localWait()) return;    // starting or stopping: it says so beside its name
+    const was = cloud;
+    if (cloud) { await useCloud(false); if (cloud) return; }   // from the cloud: the cloud goes off first
+    if (was || !engRun) { if (warming) return; liveOff(); return liveOn(); }   // starting ComfyUI switches Live on, as Live starts ComfyUI
     if (!confirm("Stop ComfyUI? A sketch that is being completed right now is lost. Drawing and timing keep working.")) return;
     liveOff(); const j = await post("/api/stop_comfy", {});
     if (j.error) say(j.error, "err"); else { engWait = -Date.now(); say("Stopping ComfyUI…"); }
     engStatus();
   };
-  p.append(b);
-  if (engRun) { const f = el("button", "txt"); f.textContent = "Free memory"; f.title = "ComfyUI lets go of its loaded models. The next picture takes a few seconds longer."; f.onclick = async () => { closePop(); const j = await post("/api/free", {}); say(j.error || "ComfyUI let go of its models.", j.error ? "err" : ""); setTimeout(engStatus, 800); }; p.append(f); }
-  if (engInfo) { const n = el("span", "dimtxt"); n.textContent = engInfo; p.append(n); }
+  f.textContent = "Free memory"; f.title = "ComfyUI lets go of its loaded models. The next picture takes a few seconds longer.";
+  f.onclick = async () => { closePop(); const j = await post("/api/free", {}); say(j.error || "ComfyUI let go of its models.", j.error ? "err" : ""); setTimeout(engStatus, 800); };
+  row.append(f); p.append(row, info);
+  const marks = () => {                     // what is on, and what is on its way; kept up to date while the menu is open
+    const here = !cloud && engRun, w = localWait();
+    if (c) {
+      c.setAttribute("aria-pressed", String(cloud)); cm.textContent = cloud ? (warming ? "initializing…" : "✓") : "";
+      c.title = cloud ? (warming ? "A card in the cloud is initializing. " : "The pictures are made in the cloud. ") + "Click to switch the cloud off." : "Make the pictures in the cloud";
+    }
+    if (t) { t.disabled = !cloudKey; tw.textContent = cloudKey ? timeUsed() : ""; }
+    l.setAttribute("aria-pressed", String(here)); lm.textContent = w > 0 ? "starting…" : w < 0 ? "stopping…" : here ? "✓" : "";
+    l.title = w > 0 ? "ComfyUI is starting" : w < 0 ? "ComfyUI is stopping" : here ? "ComfyUI runs on this computer. Click to stop it." : cloud ? "Make the pictures on this computer: the cloud goes off" : "Start ComfyUI on this computer";
+    f.disabled = !here || w !== 0; info.textContent = engInfo; info.hidden = !engInfo;   // Free memory only while ComfyUI runs here, not while it starts or stops
+  };
+  marks(); menuMarks = () => { if (popEl === p) marks(); else menuMarks = null; };
 }); };
 let timeWin = null;                        // the open Drawing time window: { box, veil, frame, note, origin, wait }
-function timeLeft() {                      // the drawing time left on the key, in words
-  if (!drawTime) return "";
-  const m = Math.max(0, Math.round((drawTime.bought - timeSpent()) / 60)), h = Math.floor(m / 60);
-  return (h ? h + " h" + (m % 60 ? " " + m % 60 + " min" : "") : m + " min") + " left";
+function timeLeft() {                      // the drawing time left on the key, in minutes (as the menu counts it: bought less used)
+  return drawTime ? Math.max(0, mins(drawTime.bought) - mins(timeSpent())) + " min left" : "";
 }
 function buyUrl(key) {                     // the cloud's buy page in the board's colours; the key after the #, so it stays in the page
   const cs = getComputedStyle(document.documentElement), q = new URLSearchParams({ in: "board" });
@@ -332,7 +345,8 @@ addEventListener("message", e => {         // the cloud's page in the Drawing ti
   if (m.height > 0) W.frame.style.height = Math.min(Math.round(m.height), 2000) + "px";
   if (m.bought > 0 && m.time && typeof m.time.bought === "number") {
     drawTime = { ...m.time, at: Date.now() }; engShow(); timeShow();
-    say("Done: " + m.bought + (m.bought === 1 ? " hour" : " hours") + " more on your key.");
+    const n = Math.round(m.bought * 60);   // the cloud's page says it in hours
+    say("Done: " + n + (n === 1 ? " minute" : " minutes") + " more on your key.");
     post("/api/cloud", { key: cloudKey }).then(j => { if (j && j.time) { drawTime = { ...j.time, at: Date.now() }; engShow(); timeShow(); } }).catch(() => {});   // the board's server asks the cloud too, so it tells the new time from now on
   }
 });

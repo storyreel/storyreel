@@ -39,7 +39,7 @@ $("modelb").onclick = () => pop($("modelb"), p => {
    it a tiny job every few seconds while Live is on and no picture is being made (keep); with a minute or more the card
    stays awake by itself, and keeping it would only make it run longer. */
 const IDLE = 60000, AWAKE = 3000;
-/* Drawing time in the cloud: the time Live is on there (not while it initializes), against the hours bought. The page
+/* Drawing time in the cloud: the time Live is on there (not while it initializes), against the minutes bought. The page
    counts it and hands it to the board's server every ten seconds and when Live goes off; the server keeps the total. */
 let drawnAt = 0, drawnAdd = 0, drawnSent = 0;   // drawnAt: counted up to then, while Live is on; drawnAdd: seconds not yet handed over
 function drawnTick() {
@@ -54,11 +54,24 @@ function drawnTick() {
 function timeSpent() { return drawTime ? Math.min(drawTime.bought, drawTime.used + drawnAdd + (drawnAt ? (Date.now() - drawnAt) / 1000 : 0)) : 0; }
 const timeShare = () => drawTime && drawTime.bought ? timeSpent() / drawTime.bought : 0;
 const timeUp = () => !!(drawTime && drawTime.bought && timeSpent() >= drawTime.bought);   // the key's drawing time is used up
-const hm = s => { const m = Math.max(0, Math.floor(s / 60)); return String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0"); };   // seconds as hh:mm
-const timeWords = () => "Drawing time " + hm(timeSpent()) + " / " + hm(drawTime.bought) + " hour";
+const mins = s => Math.max(0, Math.floor(s / 60));   // seconds as whole minutes: drawing time is sold and shown in minutes
+const timeUsed = () => drawTime ? mins(timeSpent()) + " / " + mins(drawTime.bought) + " min" : "";   // used / bought
+const timeWords = () => "Drawing time " + timeUsed();
+let menuMarks = null;                      // the open ComfyUI menu keeps its marks up to date with this (its menu, in app.js, sets it)
 function liveMark() {
   $("live").classList.toggle("on", live && !warming); $("live").classList.toggle("warming", warming); $("live").setAttribute("aria-pressed", String(live));
   $("live").nextElementSibling.textContent = warming ? "initializing" : "Live";
+  engName(); if (menuMarks) menuMarks();
+}
+function localWait() {                     // ComfyUI on this computer: 1 while it starts, -1 while it stops, 0 otherwise
+  if (cloud) return 0;
+  if (warming && live || engWait > 0 && Date.now() - engWait < 90000) return 1;
+  return engWait < 0 && Date.now() + engWait < 90000 ? -1 : 0;
+}
+function engName() {                       // the button at the top says where the pictures are made; while a card in the cloud wakes, "Cloud initializing…"
+  const t = $("engtxt"), w = localWait();
+  if (cloud && warming) { const i = el("i"); i.textContent = "initializing…"; return void t.replaceChildren("Cloud ", i); }
+  t.textContent = cloud ? "Cloud on" : w > 0 ? "ComfyUI starting…" : w < 0 ? "ComfyUI stopping…" : engRun ? "ComfyUI on" : "ComfyUI off";
 }
 liveMark();
 function liveStop() { live = false; warming = false; drawnTick(); wakeNo++; clearTimeout(runTimer); liveMark(); }
@@ -145,7 +158,7 @@ async function run() {
   try {
     if (from) body.image = await picture(from);
     const j = await post(path, body);
-    if (j.error) { if (j.why === "out") liveOff(); say(j.error, "err"); } else if (ph !== phase) say(""); else { addVariant({ image: j.image, text, row: ph, src }); say(""); }
+    if (j.error) { if (j.why === "out" || j.why === "today") liveOff(); say(j.error, "err"); } else if (ph !== phase) say(""); else { addVariant({ image: j.image, text, row: ph, src }); say(""); }   // today: the day's free drawing time in the cloud is used up
   } catch (e) { say("The board's server did not answer.", "err"); }
   busy = false; usedAt = jobAt = Date.now(); $("rview").classList.remove("busy");
   if (again) run();

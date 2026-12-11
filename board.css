@@ -439,6 +439,10 @@ span.mname { color: var(--dim); }
 .pop .cline > button.txt:first-child { flex: 1; }
 .pop button.tline { flex: none; gap: 10px; }
 .pop button.tline .dimtxt { font-variant-numeric: tabular-nums; }
+.pop .cline button.onoff::after { content: none; }   /* Cloud and ComfyUI Local have a mark of their own, not the menus' ✓ */
+.pop button.onoff i { margin-left: auto; padding-left: 14px; min-width: calc(14px + 5.3em); text-align: right; font-style: normal; color: var(--acc); }   /* ✓ when on, "initializing…" or "starting…" on its way; room for the longest, so the menu keeps its width */
+.pop .cline button.txt:disabled { color: var(--off); background: transparent; cursor: default; }   /* grey: cannot be used now */
+#engtxt i { font-style: normal; color: var(--acc); }   /* the button at the top: Cloud initializing… */
 #tuner { position: fixed; top: 64px; right: 16px; left: auto; width: 300px; max-width: calc(100vw - 32px); max-height: calc(100vh - 80px); overflow-y: auto; gap: 6px; padding: 12px 14px 14px; }
 #tuner .th { display: flex; align-items: center; gap: 8px; }
 #tuner .th b { font-weight: 500; }

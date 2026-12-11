@@ -8,7 +8,7 @@ function pop(anchor, build) {
   const was = popEl && popEl.dataset.for === anchor.id; closePop(); if (was) return;
   const p = el("div", "pop"); p.dataset.for = anchor.id; build(p); document.body.append(p);
   const r = (anchor.closest("#mid > div") || anchor).getBoundingClientRect();   // under the button; for Live and the model, under their caption too
-  p.style.left = clamp(r.left + scrollX, 8, scrollX + innerWidth - p.offsetWidth - 8) + "px"; p.style.top = (r.bottom + scrollY + 6) + "px";
+  p.style.left = clamp(r.left + scrollX, 8, scrollX + document.documentElement.clientWidth - p.offsetWidth - 8) + "px"; p.style.top = (r.bottom + scrollY + 6) + "px";   // the page's width without its scrollbar: a menu at the right edge is not squeezed
   popEl = p; setTimeout(() => addEventListener("pointerdown", popOut, true), 0);
 }
 
