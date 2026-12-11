@@ -3,84 +3,269 @@
 <head>
 <meta charset="utf-8">
 <title>Storyreel: setup</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='3' fill='%231a1b1e'/%3E%3Crect x='5' y='5' width='22' height='3' fill='%23b58d78'/%3E%3Crect x='5' y='11' width='22' height='10' fill='%23e6e7ea'/%3E%3Crect x='5' y='24' width='22' height='3' fill='%23b58d78'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/board.css">
+<script src="/js/look.js"></script>
+<script src="/js/alive.js"></script>
 <style>
-  :root { color-scheme: dark; --bg: #14171c; --panel: #1d2128; --line: #323844; --text: #e4e8ee; --dim: #98a2b3; --acc: #f0b95a; --ok: #36c26b; --bad: #ff8f7a; }
-  * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 "Segoe UI", system-ui, sans-serif; }
-  main { max-width: 760px; margin: 0 auto; padding: 28px 16px; display: grid; gap: 12px; }
-  h1 { font-size: 22px; margin: 0 0 4px; } p { margin: 0; color: var(--dim); }
-  section { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; display: grid; gap: 8px; }
-  h2 { font-size: 15px; margin: 0; display: flex; gap: 10px; align-items: center; }
-  .dot { width: 12px; height: 12px; border-radius: 50%; background: #5b6474; flex: none; }
-  .ok .dot { background: var(--ok); } .bad .dot { background: var(--bad); }
-  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-  input[type=text] { flex: 1 1 320px; }
-  button, input[type=text], a.btn { background: #262b34; color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 6px 12px; font: inherit; text-decoration: none; }
-  button { cursor: pointer; } button:hover, a.btn:hover { border-color: var(--dim); }
-  .go { background: var(--acc); color: #1a1408; border-color: var(--acc); font-weight: 600; }
-  ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
-  li { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-  li code { color: var(--text); } a { color: #8fbaf5; }
-  code { background: #262b34; padding: 1px 5px; border-radius: 4px; }
+  /* Setup wears the board's colours and style: board.css and look.js are the board's own, so the colours and the style
+     chosen in the board show here too. Only Setup's own few shapes are in this sheet. Their names start with su-,
+     because the board's sheet already has rows, cells and notes of its own. */
+  body { user-select: text; -webkit-user-select: text; }
+  #top .ttl { color: var(--text); font-weight: 500; }
+  #su { max-width: 800px; margin: 0 auto; padding: 26px 20px 28px; display: flex; flex-direction: column; gap: 22px; }
+  #su h1 { margin: 0 0 8px; font: 300 26px Inter, "Segoe UI", system-ui, sans-serif; letter-spacing: -0.02em; }
+  #su p { margin: 0; }
+  #su .lead { max-width: 62ch; color: var(--mid); font-size: 14px; line-height: 1.55; }
+  .su-kv { display: grid; grid-template-columns: 124px minmax(0, 1fr); gap: 10px 16px; align-items: center; }
+  .su-kv .v { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 32px; color: var(--text); }
+  .su-kv .v input { flex: 1; min-width: 0; height: 32px; padding: 0 10px; background: var(--well); border: 1px solid var(--edge); border-radius: 6px; }
+  .su-kv .v input:disabled { color: var(--dim); }
+  .su-kv .hint { grid-column: 2; margin-top: -6px; color: var(--dim); }
+  .su-kv .hint.err { color: var(--err); }
+  /* what the board uses, one line each, between thin lines like the rows of the film */
+  .su-list { display: flex; flex-direction: column; border-bottom: 1px solid var(--rule, var(--line)); }
+  .su-item { position: relative; display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 2px; border-top: 1px solid var(--rule, var(--line)); }
+  .su-item.can { cursor: pointer; }
+  .su-item.can:hover { background: var(--hover); }
+  .su-item .nm { color: var(--text); font-weight: 500; }
+  .su-item .nt { color: var(--dim); }
+  .su-item .st { margin-left: auto; padding-left: 16px; color: var(--mid); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .su-item.have .st { color: var(--dim); }
+  .su-item .bar { position: absolute; left: 0; bottom: -1px; height: 2px; background: var(--acc); }   /* how far its download is */
+  /* the tick of a line: a box to tick while the thing is missing, a plain tick once it is installed */
+  .su-box { width: 16px; height: 16px; flex: none; display: grid; place-items: center; padding: 0; border: 1.5px solid var(--edge); border-radius: 4px; background: transparent; color: var(--acc); }
+  .su-box svg { visibility: hidden; }
+  .su-box.on { border-color: var(--acc); }
+  .su-box.on svg, .su-box.done svg { visibility: visible; }
+  .su-box.done, .su-box.none { border-color: transparent; }
+  .su-box:disabled { cursor: default; }
+  .su-acts { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+  .su-acts .say { color: var(--dim); }
+  .su-acts .say.err { color: var(--err); flex: 1 1 300px; }
+  .su-btn { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 18px; border: 1px solid var(--edge); border-radius: 999px; background: transparent; color: var(--text); text-decoration: none; white-space: nowrap; }
+  .su-btn:hover { border-color: var(--dim); }
+  .su-btn.pri { background: var(--tool); border-color: var(--tool); color: var(--well); font-weight: 500; }
+  .su-btn:disabled { opacity: .4; cursor: default; }
+  /* by hand: the files, where each one goes, and where it comes from */
+  #su .txt.more { margin-left: -10px; align-self: flex-start; }
+  .su-hand { display: flex; flex-direction: column; gap: 7px; margin-top: -10px; color: var(--dim); }
+  .su-hand code { font: inherit; color: var(--mid); overflow-wrap: anywhere; }
+  .su-hand a { color: var(--mid); text-underline-offset: 3px; text-decoration-color: var(--edge); }
+  .su-hand a:hover { color: var(--text); }
+  .su-hand .lack code { color: var(--text); }
+  /* the lines style: nothing is round, and a button that is not the main one stands between two thick lines */
+  html.b7 .su-kv .v input, html.b7 .su-box, html.b7 .su-btn { border-radius: 0; }
+  html.b7 .su-btn:not(.pri) { height: calc(28px + 2 * var(--th)); padding: 0 14px; border: 0; border-top: var(--th) solid var(--rule); border-bottom: var(--th) solid var(--rule); color: var(--mid); }
+  html.b7 .su-btn:not(.pri):hover { background: var(--hover); color: var(--text); }
+  html.b7 #su .txt { border-radius: 2px; }
 </style>
 </head>
 <body>
-<main>
-  <div><h1>Setup</h1><p>The board draws and times without anything else. To have drawings completed, it needs ComfyUI running on this computer with three model files. Nothing here leaves your machine.</p></div>
+<header id="top">
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true" style="color: var(--acc)"><rect x="2.5" y="5.5" width="19" height="13" rx="1.5"></rect><path d="M9 5.5v13M15 5.5v13"></path></svg>
+  <span class="ttl">Storyreel</span>
+  <span class="sp"></span>
+  <span class="grp"><a class="txt" href="/" title="Back to the board">‹ Board</a></span>
+</header>
 
-  <section id="s1">
-    <h2><span class="dot"></span>1 · ComfyUI folder</h2>
-    <p>The folder of the portable ComfyUI, the one that contains <code>python_embeded</code> and <code>ComfyUI</code>. Only needed for the Start button and to check the models while ComfyUI is off.</p>
-    <p>No ComfyUI yet? Get the portable Windows version from the official site: <a href="https://docs.comfy.org/installation/comfyui_portable_windows" target="_blank" rel="noopener">install guide</a> · <a href="https://github.com/comfyanonymous/ComfyUI/releases/latest" target="_blank" rel="noopener">download page</a>. Unpack it anywhere and enter that folder here. It needs an NVIDIA graphics card. It was built and tested on one with 16 GB of graphics memory; smaller cards are untested.</p>
-    <div class="row"><input id="dir" type="text" placeholder="C:\...\ComfyUI_windows_portable"><button id="save">Save</button></div>
-    <p id="m1"></p>
-  </section>
+<section id="panel" aria-label="Setup">
+  <div id="su">
+    <div>
+      <h1>Setup</h1>
+      <p class="lead">The board draws and plays your film as it is. To have AI complete your drawings, it needs ComfyUI and its model files on this computer.</p>
+    </div>
 
-  <section id="s2">
-    <h2><span class="dot"></span>2 · ComfyUI running</h2>
-    <p id="m2"></p>
-    <div class="row"><button id="start">Start ComfyUI</button></div>
-  </section>
+    <div class="su-kv">
+      <span class="lbl" id="gpuk" hidden>Graphics card</span><span class="v" id="gpu" hidden></span>
+      <p class="hint" id="gpusay" hidden>Completing drawings needs a graphics card with 12 GB of memory or more.</p>
+      <span class="lbl">ComfyUI folder</span><span class="v"><input id="dir" type="text" spellcheck="false" autocomplete="off" aria-label="ComfyUI folder" placeholder="C:\...\ComfyUI_windows_portable"><button class="su-btn" id="browse">Browse…</button></span>
+      <p class="hint" id="dirsay"></p>
+    </div>
 
-  <section id="s3">
-    <h2><span class="dot"></span>3 · Model files</h2>
-    <p>Each feature needs its own files; install only what you want to use. Completing drawings is about 12 GB, describing a drawing another 5 GB, music 9 GB, and music in high quality (a larger model, better sound, slower) another 19 GB. Download a missing file from its official link and put it in the folder shown, then restart ComfyUI.</p>
-    <ul id="models"></ul>
-  </section>
+    <div class="su-list" id="items"></div>
 
-  <div class="row"><a class="btn go" href="/">Open the board</a><span id="ready" style="color:var(--dim)"></span></div>
-</main>
+    <div class="su-acts" id="acts" hidden>
+      <button class="su-btn pri" id="go">Install</button>
+      <span class="say" id="gosay"></span>
+      <span class="sp"></span>
+      <span class="say" id="free"></span>
+    </div>
+
+    <div class="su-kv">
+      <span class="lbl">ComfyUI</span><span class="v"><span id="runsay"></span><button class="su-btn" id="start" hidden></button><span class="sp"></span><a class="su-btn" id="open" href="/">Open the board</a></span>
+      <p class="hint err" id="runerr" hidden></p>
+    </div>
+
+    <button class="txt more" id="handb" aria-expanded="false">Rather by hand? Show the files</button>
+    <div class="su-hand" id="hand" hidden></div>
+  </div>
+</section>
+
 <script>
 const $ = id => document.getElementById(id);
-let typed = false, starting = 0;
-$("dir").oninput = () => typed = true;
-function mark(id, state) { $(id).className = state === true ? "ok" : state === false ? "bad" : ""; }
-function show(s) {
-  if (!typed) $("dir").value = s.comfy_dir;
-  mark("s1", s.comfy_dir ? s.folder_ok : null);
-  $("m1").textContent = !s.comfy_dir ? "No folder set." : s.folder_ok ? "Found ComfyUI in this folder." : "This folder does not look like a portable ComfyUI.";
-  mark("s2", s.running);
-  $("m2").textContent = s.running ? "Running on this computer" + (s.gpu ? " · " + s.gpu : "") + "." : Date.now() - starting < 90000 ? "Starting… this takes up to a minute." : "Not running.";
-  $("start").hidden = s.running; $("start").disabled = !s.folder_ok;
-  const need = s.models.filter(m => !m.optional), all = need.every(m => m.have === true); mark("s3", all ? true : need.some(m => m.have === false) ? false : null);
-  $("models").textContent = ""; let feature = "";
-  for (const m of s.models) {
-    if (m.feature !== feature) { feature = m.feature; const h = document.createElement("li"); h.style.marginTop = "6px"; const b = document.createElement("b"); b.textContent = feature + (m.optional ? " (optional)" : ""); h.append(b); $("models").append(h); }
-    const li = document.createElement("li"); li.className = m.have === true ? "ok" : m.have === false ? "bad" : "";
-    const dot = document.createElement("span"); dot.className = "dot";
-    const name = document.createElement("code"); name.textContent = "models\\" + m.folder + "\\" + m.name;
-    const st = document.createElement("span"); st.style.color = "var(--dim)"; st.textContent = m.have === true ? "found" : m.have === false ? "missing" : "cannot check yet";
-    li.append(dot, name, st);
-    if (m.have === false && m.url) { const a = document.createElement("a"); a.href = m.url; a.target = "_blank"; a.rel = "noopener"; a.textContent = "official download"; li.append(a); }
-    $("models").append(li);
-  }
-  $("ready").textContent = (s.running && all) ? "Everything is ready." : "You can open the board any time; completing drawings waits for the steps above.";
-}
-async function load() { try { show(await (await fetch("/api/setup")).json()); } catch (e) {} }
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const CHECK = '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.2 6.4 4.8 9l5-6"></path></svg>';
+const FOLDER = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.5V18a1.5 1.5 0 0 0 1.5 1.5h15A1.5 1.5 0 0 0 21 18V9a1.5 1.5 0 0 0-1.5-1.5H12l-2-2.5H4.5A1.5 1.5 0 0 0 3 6.5z"></path></svg>';
+const COMFY_GUIDE = "https://docs.comfy.org/installation/comfyui_portable_windows", COMFY_FILES = "https://github.com/Comfy-Org/ComfyUI/releases/latest";
+const NOTE = { "ComfyUI": "runs the models", "Complete drawings": "Live, colour and another try", "Create music, high quality": "better sound, slower" };
+/* sizes as Windows counts them: "12 GB", and how far a download is: "7.4 of 12 GB"; under one GB in MB */
+const GB = 2 ** 30, MB = 2 ** 20;
+const size = b => b >= .95 * GB ? Math.round(b / GB) + " GB" : Math.max(1, Math.round(b / MB)) + " MB";
+const far = (a, b) => b >= .95 * GB ? (a / GB).toFixed(1) + " of " + Math.round(b / GB) + " GB" : Math.round(a / MB) + " of " + Math.max(1, Math.round(b / MB)) + " MB";
+const tick = {};                             // what Install is to fetch: name of the thing -> ticked
+let s = null, seen = "", typed = false, starting = 0, stopping = 0, hand = false, refocus = "";
+
 async function post(path, body) { return (await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })).json(); }
-$("save").onclick = async () => { typed = false; show(await post("/api/setup", { comfy_dir: $("dir").value })); };
-$("start").onclick = async () => { const j = await post("/api/start_comfy", {}); if (j.error) $("m2").textContent = j.error; else { starting = Date.now(); load(); } };
-load(); setInterval(load, 2500);
+async function load() {
+  try { show(await (await fetch("/api/setup")).json()); } catch (e) {}
+  setTimeout(load, s && s.install && s.install.on ? 1000 : 2500);   // while Install runs, its lines move every second
+}
+
+/* the things, one line each: ComfyUI itself, then what the board does with it. size: what it takes on the disk;
+   got: how much of it is fetched; left: what Install still has to fetch; room: what it needs on the disk meanwhile */
+function things() {
+  const c = s.comfy || {}, got = Math.min(c.part || 0, c.get || 0);
+  const list = [{ name: "ComfyUI", have: !!(s.folder_ok || s.running), lack: !!s.comfy_dir, size: c.size || 0, got, of: c.get || 0, left: c.size || 0, room: (c.get || 0) - got + (c.size || 0), files: [] }];
+  for (const m of s.models) {
+    let t = list.find(x => x.name === m.feature);
+    if (!t) list.push(t = { name: m.feature, optional: m.optional, size: 0, got: 0, files: [] });
+    t.files.push(m); t.size += m.size || 0; t.got += m.have === true ? m.size || 0 : m.part || 0;
+  }
+  for (const t of list.slice(1)) {
+    t.have = t.files.every(m => m.have === true); t.lack = t.files.some(m => m.have === false);
+    t.of = t.size; t.left = t.room = Math.max(0, t.size - t.got);
+  }
+  return list;
+}
+
+function show(st) {
+  s = st;
+  if (s.running) starting = 0; else stopping = 0;
+  const now = Date.now(), wait = !s.running && now - starting < 90000, going = s.running && now - stopping < 20000;
+  const can = !!s.install, job = s.install || {}, list = things(), comfy = list[0];   // can: the board's server knows how to install
+  for (const t of list) {
+    if (t.have) delete tick[t.name];
+    else if (t === comfy) tick[t.name] = true;                                        // everything else needs it
+    else if (tick[t.name] === undefined) tick[t.name] = !t.optional || t.got > 0;    // what the board needs, and what was begun
+  }
+  for (const t of list) t.on = !t.have && (job.on ? job.things.includes(t.name) : !!tick[t.name]);
+  const sum = list.reduce((a, t) => a + (t.on ? t.left : 0), 0), room = list.reduce((a, t) => a + (t.on ? t.room : 0), 0), tight = s.free != null && room > s.free;
+  // the free room on the disk changes all the time: only what the page shows of it counts as a change
+  const sig = JSON.stringify({ ...s, free: s.free == null ? "" : size(s.free) }) + wait + going + hand + JSON.stringify(tick) + tight;
+  if (sig === seen) return;                  // nothing changed: leave the page as it is, with what is selected or pointed at
+  seen = sig;
+
+  const card = s.card, name = card ? card.name + " · " + card.gb + " GB" : s.running && s.gpu ? s.gpu.replace(/, (\d+ GB)$/, " · $1") : card === null ? "No NVIDIA graphics card found." : "";
+  $("gpuk").hidden = $("gpu").hidden = !name; $("gpu").textContent = name;
+  $("gpusay").hidden = !(card ? card.gb < 12 : card === null && !(s.running && s.gpu));
+  const at = s.comfy_dir || s.target || "", bare = p => p.replace(/[\\/]+$/, "").toLowerCase();
+  if (!typed) $("dir").value = at;
+  $("dir").disabled = $("browse").disabled = !!job.on;
+  $("dirsay").textContent = s.folder_ok ? "ComfyUI is here." : !can ? (s.comfy_dir ? "No ComfyUI in this folder." : "No folder yet.")
+    : bare(s.target) === bare(at) ? "Nothing here yet. Install puts ComfyUI here."
+    : "This folder holds other things. Install puts ComfyUI into " + s.target.split(/[\\/]/).pop() + " inside it.";
+
+  const rows = $("items"); rows.textContent = "";
+  for (const t of list) {
+    const on = t.on, busy = !!job.on && job.now === t.name;
+    const free = can && !t.have && !job.on && t !== comfy;                           // its tick can be set and taken away
+    const row = el("div", "su-item" + (t.have ? " have" : "") + (free ? " can" : "")), box = el(free ? "button" : "span", "su-box" + (t.have ? " done" : !can ? " none" : on ? " on" : ""));
+    box.innerHTML = CHECK;
+    if (free) {
+      box.setAttribute("role", "checkbox"); box.setAttribute("aria-checked", on); box.ariaLabel = "Install " + t.name;
+      row.onclick = () => { tick[t.name] = !tick[t.name]; refocus = document.activeElement === box ? t.name : ""; show(s); };
+      if (refocus === t.name) { refocus = ""; setTimeout(() => box.focus()); }
+    }
+    row.append(box, el("span", "nm", t.name), el("span", "nt", NOTE[t.name] || ""));
+    const part = !t.have && (busy || t.got > 0), unpack = busy && job.step === "unpack";
+    row.append(el("span", "st", t.have ? "installed" : !can ? (t.lack ? "missing" : "") : unpack ? "unpacking, a few minutes"
+      : t === comfy && !busy && t.of && t.got >= t.of ? "fetched, not unpacked yet" : part ? far(t.got, t.of) : size(t.size)));
+    if (can && part) { const bar = el("i", "bar"); bar.style.width = (unpack ? 100 : Math.min(100, 100 * t.got / (t.of || 1))) + "%"; row.append(bar); }
+    rows.append(row);
+  }
+
+  /* Install: what is ticked, from its official place. While it runs the same button pauses it. */
+  const need = list.filter(t => !t.optional), go = $("go"), say = $("gosay");
+  $("acts").hidden = !can;
+  go.textContent = job.on ? (job.stopping ? "Pausing…" : "Pause") : sum ? "Install · " + size(sum) : "Install";
+  go.className = "su-btn" + (job.on ? "" : " pri"); go.disabled = job.on ? !!job.stopping : !sum || tight;
+  say.className = "say" + (!job.on && job.error ? " err" : "");
+  say.textContent = job.on ? "You can use the board meanwhile. Keep it open until this is done." : job.error ? job.error : tight ? "Not enough room on this disk." : sum ? "From the official pages of ComfyUI and the models."
+    : list.some(t => !t.have) ? "Tick what you want to add." : "Everything is installed.";
+  $("free").textContent = s.free != null ? size(s.free) + " free on this disk" : "";
+
+  $("runsay").textContent = s.running ? (going ? "Stopping…" : "On.") : wait ? "Starting… this takes up to a minute." : s.folder_ok ? "Off." : can ? "Not installed yet." : "Not set up yet.";
+  const sb = $("start"); sb.hidden = !(s.running || s.folder_ok); sb.textContent = s.running ? "Stop ComfyUI" : "Start ComfyUI"; sb.disabled = wait || going;
+  $("open").className = "su-btn" + (!job.on && need.every(t => t.have) ? " pri" : "");
+
+  $("handb").textContent = hand ? "Hide the files" : "Rather by hand? Show the files"; $("handb").setAttribute("aria-expanded", hand);
+  const h = $("hand"); h.hidden = !hand; h.textContent = "";
+  if (hand) {
+    const c = el("div", comfy.have ? "" : "lack"), a1 = el("a", "", "install guide"), a2 = el("a", "", "download page");
+    a1.href = COMFY_GUIDE; a2.href = COMFY_FILES; a1.target = a2.target = "_blank"; a1.rel = a2.rel = "noopener";
+    c.append("ComfyUI, the portable version for Windows: ", a1, " · ", a2, ". Unpack it anywhere and choose its folder above.");
+    h.append(c);
+    for (const m of s.models) {
+      const p = el("div", m.have === false ? "lack" : "");
+      p.append(el("code", "", "models\\" + m.folder + "\\" + m.name), " · " + m.feature + (m.have === true ? " · found" : m.have === false ? " · missing" : ""));
+      if (m.have !== true && m.url) { const a = el("a", "", "official download"); a.href = m.url; a.target = "_blank"; a.rel = "noopener"; p.append(" · ", a); }
+      h.append(p);
+    }
+    h.append(el("div", "", "A downloaded file goes into the folder shown, inside ComfyUI's own folder. Then start ComfyUI again."));
+  }
+}
+
+/* Install what is ticked, or pause it. The folder goes along as it stands in the field, typed a moment ago perhaps. */
+$("go").onclick = async () => {
+  const on = s && s.install && s.install.on;
+  try { const j = await post(on ? "/api/install_stop" : "/api/install", on ? {} : { things: Object.keys(tick).filter(k => tick[k]), comfy_dir: $("dir").value }); typed = false; show(j); } catch (e) {}
+};
+
+/* the ComfyUI folder: typed or pasted, or picked in a window like the board's Projects */
+$("dir").oninput = () => typed = true;
+$("dir").onchange = async () => { try { const j = await post("/api/setup", { comfy_dir: $("dir").value }); typed = false; show(j); } catch (e) {} };
+$("dir").onkeydown = e => { if (e.key === "Enter") $("dir").blur(); };
+$("browse").onclick = async () => {
+  if ($("picker")) return;
+  const veil = el("div"), w = el("div", "pop"), head = el("div", "th"), x = el("button", "ic"), row = el("div", "here"), up = el("button", "", "↑ Up"), at = el("code"),
+    dirs = el("div", "list"), acts = el("div", "acts"), use = el("button", "pri", "Use this folder"), note = el("div", "dimtxt"), err = el("div", "dimtxt err");
+  const close = () => { w.remove(); veil.remove(); document.removeEventListener("keydown", esc); };
+  const esc = e => { if (e.key === "Escape") close(); };
+  const can = !!(s && s.install);
+  let folder = "", above = null;
+  const go = async p => {
+    let j; try { j = await post("/api/dirs", { path: p || "" }); } catch (e) { err.textContent = "The board's server did not answer."; return; }
+    folder = j.path; above = j.parent; at.textContent = j.path || "This computer"; up.disabled = j.parent === null; use.disabled = !j.path;
+    const names = j.dirs.map(d => d.name.toLowerCase());
+    note.textContent = !j.path ? (can ? "Go into the folder of your ComfyUI, or into one where Install may put it." : "Go into the folder of your ComfyUI.")
+      : names.includes("python_embeded") && names.includes("comfyui") ? "ComfyUI is in this folder." : can ? "No ComfyUI here. Install can put it into this folder." : "No ComfyUI in this folder.";
+    dirs.textContent = ""; dirs.scrollTop = 0;
+    for (const d of j.dirs) { const b = el("button", "txt"); b.innerHTML = FOLDER; b.append(el("span", "", d.name)); b.onclick = () => go(d.path); dirs.append(b); }
+    if (!j.dirs.length) dirs.append(el("div", "dimtxt", "No folders inside."));
+  };
+  veil.id = "veil"; w.id = "picker"; w.setAttribute("role", "dialog"); w.setAttribute("aria-modal", "true"); w.setAttribute("aria-label", "ComfyUI folder");
+  x.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg>';
+  x.ariaLabel = x.title = "Close"; x.onclick = veil.onclick = close;
+  head.append(el("b", "", "ComfyUI folder"), el("span", "sp"), x);
+  up.onclick = () => go(above || ""); row.append(up, at);
+  use.onclick = async () => { try { const j = await post("/api/setup", { comfy_dir: folder }); typed = false; show(j); close(); } catch (e) { err.textContent = "The board's server did not answer."; } };
+  acts.append(use, note);
+  w.append(head, el("div", "dimtxt", "The folder of the portable ComfyUI: the one that holds python_embeded and ComfyUI."), row, dirs, acts, err);
+  document.body.append(veil, w); document.addEventListener("keydown", esc);
+  await go(s && s.folder_ok ? s.comfy_dir : "");
+};
+
+/* ComfyUI on and off, as in the board's own menu */
+$("start").onclick = async () => {
+  const on = s && s.running; $("runerr").hidden = true;
+  let j; try { j = await post(on ? "/api/stop_comfy" : "/api/start_comfy", {}); } catch (e) { j = { error: "The board's server did not answer." }; }
+  if (j.error) { $("runerr").textContent = j.error; $("runerr").hidden = false; return; }
+  if (on) stopping = Date.now(); else starting = Date.now();
+  try { show(await (await fetch("/api/setup")).json()); } catch (e) {}
+};
+$("handb").onclick = () => { hand = !hand; if (s) show(s); };
+load();
 </script>
 </body>
 </html>

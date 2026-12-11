@@ -4,6 +4,9 @@ cloud_test_settings.json
 comfy.log
 __pycache__/
 
+# what Setup's Install puts here when no other folder is chosen: ComfyUI and the model files
+ComfyUI_windows_portable*
+
 # tools and notes of the people working on the board, with paths of their own machines
 .claude/
 

@@ -64,6 +64,17 @@ for _folder, _name in SONG_HQ:
     MODEL_URLS[_name] = "https://huggingface.co/Comfy-Org/ace_step_1.5_ComfyUI_files/resolve/main/split_files/%s/%s" % (_folder, _name)
 FEATURES = (("Complete drawings", False, MODELS), ("Describe a drawing in words", True, (VL,)), ("Create music", True, (SONG,)),
             ("Create music, high quality", True, SONG_HQ))  # name, optional, files
+# Setup's Install button fetches ComfyUI and the model files from their official places, and from nowhere else.
+COMFY_7Z = "https://github.com/Comfy-Org/ComfyUI/releases/latest/download/ComfyUI_windows_portable_nvidia.7z"
+COMFY_BYTES = (2049102226, 4600000000)       # the download, and about what it unpacks to (v0.48.0, 2026-12-11)
+FETCH_FROM = ("https://huggingface.co/", "https://github.com/Comfy-Org/ComfyUI/")
+# how large each model file was on 2026-12-11: for the sums Setup shows; a download counts what really comes
+MODEL_BYTES = {
+    "flux-2-klein-4b-fp8.safetensors": 4070624520, "qwen_3_4b.safetensors": 8044982048, "flux2-vae.safetensors": 336213556,
+    "qwen3vl_4b_fp8_scaled.safetensors": 5242467968, "ace_step_1.5_turbo_aio.safetensors": 10025478736,
+    "acestep_v1.5_xl_sft_bf16.safetensors": 9974719930, "qwen_0.6b_ace15.safetensors": 1191588248,
+    "qwen_4b_ace15.safetensors": 8379154232, "ace_1.5_vae.safetensors": 337431732,
+}
 ASK = ("Describe this storyboard panel in one plain sentence for a film script: who or what is in it, what happens, "
        "and the setting. No preamble.")
 TEMPLATE = os.path.join("python_embeded", "Lib", "site-packages", "comfyui_workflow_templates_json", "templates",
@@ -249,16 +260,36 @@ def comfy_files(d):
     return os.path.join(d, "python_embeded", "python.exe"), os.path.join(d, "ComfyUI", "main.py")
 
 
-def setup_state():
-    d = settings()["comfy_dir"]
-    folder_ok = bool(d) and all(os.path.isfile(p) for p in comfy_files(d))
-    out = {"comfy_dir": d, "folder_ok": folder_ok, "running": False, "gpu": "", "models": []}
-    try:
-        dev = json.loads(comfy("/system_stats", timeout=3)).get("devices", [{}])[0]
-        out["running"] = True
-        out["gpu"] = "%s, %.0f GB" % (str(dev.get("name", "")).split(" : ")[0].replace("cuda:0 ", ""), dev.get("vram_total", 0) / 2 ** 30)
-    except Exception:
-        pass
+CARD = {"asked": 0.0, "card": None}          # this computer's graphics card: it does not change while the board runs
+
+
+def card():
+    """The NVIDIA graphics card as its driver names it, {"name", "gb"}; None when the driver's own tool finds none."""
+    if CARD["card"] is None and time.time() - CARD["asked"] > 60:   # none found: ask again in a minute, not every time Setup looks
+        CARD["asked"] = time.time()
+        try:
+            name, mem = quiet(["nvidia-smi", "--query-gpu=name,memory.total", "--format=csv,noheader,nounits"], 3).splitlines()[0].rsplit(",", 1)
+            CARD["card"] = {"name": name.strip(), "gb": round(int(mem) / 1024)}
+        except Exception:
+            pass
+    return CARD["card"]
+
+
+def comfy_there(d):
+    return bool(d) and all(os.path.isfile(p) for p in comfy_files(d))
+
+
+def chosen_folder(v):
+    """The ComfyUI folder as typed or picked in Setup. Someone who picks the folder they unpacked ComfyUI into means the
+    ComfyUI_windows_portable inside it."""
+    v = str(v).strip().strip('"')
+    v = os.path.normpath(v) if v else ""
+    inside = os.path.join(v, "ComfyUI_windows_portable") if v else ""
+    return inside if not comfy_there(v) and comfy_there(inside) else v
+
+
+def model_links(d, folder_ok):
+    """Where each model file comes from: the addresses in ComfyUI's own template when ComfyUI is there, else the ones above."""
     links = dict(MODEL_URLS)
     if folder_ok:  # the official download addresses are written in ComfyUI's own template
         try:
@@ -275,6 +306,30 @@ def setup_state():
                 walk(json.load(f))
         except (OSError, ValueError):
             pass
+    return links
+
+
+def setup_state():
+    d = settings()["comfy_dir"]
+    folder_ok = comfy_there(d)
+    job, target = INSTALL, d if folder_ok else install_target(d)
+    fetching = job["on"] and job["step"] == "get"
+    out = {"comfy_dir": d, "folder_ok": folder_ok, "running": False, "gpu": "", "card": card(), "models": [],
+           # for Install: where ComfyUI goes, the room on that disk, how much of ComfyUI is fetched, and what Install does now
+           "target": target, "free": disk_free(target),
+           "comfy": {"get": COMFY_BYTES[0], "size": COMFY_BYTES[1],
+                     "part": 0 if folder_ok else job["done"] if fetching and job["now"] == "ComfyUI" else bytes_of(target + ".7z") or bytes_of(target + ".7z.part")},
+           "install": dict({k: job[k] for k in ("on", "things", "now", "file", "step", "done", "total", "error")},
+                           stopping=job["on"] and job["stop"].is_set())}
+    try:
+        if not comfy_listens():              # off: say so at once, a refused connection takes two seconds to give up on Windows
+            raise OSError("ComfyUI is off")
+        dev = json.loads(comfy("/system_stats", timeout=3)).get("devices", [{}])[0]
+        out["running"] = True
+        out["gpu"] = "%s, %.0f GB" % (str(dev.get("name", "")).split(" : ")[0].replace("cuda:0 ", ""), dev.get("vram_total", 0) / 2 ** 30)
+    except Exception:
+        pass
+    links = model_links(d, folder_ok)
     for feature, optional, folder, name in ((f, o, a, b) for f, o, files in FEATURES for a, b in files):
         have = None  # None = cannot tell yet
         if out["running"]:
@@ -284,9 +339,259 @@ def setup_state():
                 pass
         if have is None and folder_ok:
             have = os.path.isfile(os.path.join(d, "ComfyUI", "models", folder, name))
+        part = 0 if have or not folder_ok else job["done"] if fetching and job["file"] == name else \
+            bytes_of(os.path.join(d, "ComfyUI", "models", folder, name) + ".part")
         out["models"].append({"feature": feature, "optional": optional, "folder": folder, "name": name, "have": have,
-                              "url": links.get(name, "")})
+                              "url": links.get(name, ""), "size": MODEL_BYTES.get(name, 0), "part": part})
     return out
+
+
+# ---------- install: Setup fetches ComfyUI and the model files ----------
+# Everything is fetched under a name that ends in .part and gets its real name once all of it is there. So a file or a
+# folder under its real name is whole, and a download that stopped goes on where it was: after Pause, after a
+# connection that dropped, after the board was closed. Nothing here needs more than Python and the tar of Windows.
+INSTALL = {"on": False, "things": [], "now": "", "file": "", "step": "", "done": 0, "total": 0, "error": "",
+           "stop": threading.Event(), "lock": threading.Lock()}
+
+
+class Paused(Exception):
+    """Install was paused. What is there stays, and the next Install goes on from it."""
+
+
+class Stopped(Exception):
+    """Install cannot go on. Its text is the line Setup shows."""
+
+
+def install_target(d):
+    """Where Install puts ComfyUI for the folder chosen in Setup: the folder itself while it is empty or not there yet,
+    else a new folder inside it. With no folder chosen: a folder inside the board's own."""
+    d = d or os.path.join(HERE, "ComfyUI_windows_portable")
+    try:
+        if os.path.dirname(d) == d or (os.path.isdir(d) and os.listdir(d)):   # a whole drive, or a folder that holds other things
+            return os.path.join(d, "ComfyUI_windows_portable")
+    except OSError:
+        pass
+    return d
+
+
+def disk_free(path):
+    """The free bytes on the disk a folder is on, or will be on; None if that cannot be told."""
+    import shutil
+    p = os.path.abspath(path)
+    while not os.path.isdir(p):
+        up = os.path.dirname(p)
+        if up == p:
+            return None
+        p = up
+    try:
+        return shutil.disk_usage(p).free
+    except OSError:
+        return None
+
+
+def bytes_of(path):
+    """The size of a file; 0 if it is not there."""
+    try:
+        return os.path.getsize(path)
+    except OSError:
+        return 0
+
+
+def clear_folder(path):
+    """Removes a half unpacked folder. Plain removing gives up on a read-only file, and on a path longer than the 260
+    characters of Windows: ComfyUI's own files reach 160, and the path of its folder comes on top."""
+    import shutil
+    import stat
+
+    def again(remove, p, _):                 # a read-only file: make it writable, then remove it
+        try:
+            os.chmod(p, stat.S_IWRITE)
+            if remove in (os.unlink, os.rmdir):
+                remove(p)
+        except OSError:
+            pass
+    if os.name == "nt" and not path.startswith("\\\\"):
+        path = "\\\\?\\" + os.path.abspath(path)   # under this prefix Windows takes long paths
+    shutil.rmtree(path, **{"onexc" if sys.version_info >= (3, 12) else "onerror": again})
+
+
+def fetch(url, dest, size=0):
+    """Fetches one file for Install to dest + ".part"; it gets its real name once all of it is there."""
+    import errno
+    from http.client import HTTPException
+    st, part, fails = INSTALL, dest + ".part", 0
+    os.makedirs(os.path.dirname(dest), exist_ok=True)
+    while True:                              # a connection that drops is taken up again where it stopped
+        have = start = bytes_of(part)
+        why = "the connection dropped"
+        st.update(done=have, total=max(size, have))
+        try:
+            head = {"User-Agent": "Storyreel"}
+            if have:
+                head["Range"] = "bytes=%d-" % have
+            with urllib.request.urlopen(urllib.request.Request(url, headers=head), timeout=30) as r:
+                if have and r.status != 206:  # the whole file comes again: start it over
+                    have = 0
+                total = have + int(r.headers.get("Content-Length") or 0)
+                st.update(done=have, total=total)
+                with open(part, "ab" if have else "wb") as f:
+                    while True:
+                        if st["stop"].is_set():
+                            raise Paused()
+                        piece = r.read(1 << 16)
+                        if not piece:
+                            break
+                        f.write(piece)
+                        have += len(piece)
+                        st["done"] = have
+            if have >= total:
+                return os.replace(part, dest)
+        except urllib.error.HTTPError as e:
+            if e.code == 416 and have:       # nothing comes after what is there: the file was whole already
+                return os.replace(part, dest)
+            if e.code in (401, 403, 404, 410):
+                raise Stopped("%s could not be fetched: its address answered %d. The list of files below has the links to get it by hand."
+                              % (os.path.basename(dest), e.code))
+            why = "the server answered %d" % e.code
+        except (OSError, HTTPException) as e:  # no connection, a timeout, a full disk
+            if getattr(e, "errno", None) == errno.ENOSPC:
+                raise Stopped("The disk is full. Make room, then press Install to go on.")
+            reason = getattr(e, "reason", e)
+            why = "no connection to the internet" if isinstance(reason, socket.gaierror) else \
+                "the connection stood still" if isinstance(reason, TimeoutError) else "the connection dropped"
+        fails = 0 if have > start else fails + 1   # as long as something comes, it keeps trying
+        if fails == 5:
+            raise Stopped("The download stopped: %s. Press Install to go on where it stopped." % why)
+        if st["stop"].wait(2 * (fails + 1)):
+            raise Paused()
+
+
+def unpack(arch, target):
+    """Unpacks ComfyUI's portable build with the tar that Windows brings, without its top folder, into target + ".part";
+    that folder gets the target's name once all of it is there."""
+    import subprocess
+    import tempfile
+    st, part = INSTALL, target + ".part"
+    tar = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "tar.exe")
+    by_hand = "Unpack %s by hand with 7-Zip, then choose the unpacked folder above." % arch
+    try:                                     # Windows 11 brings a tar that reads 7z archives; an older tar has no LZMA
+        able = "liblzma" in quiet([tar, "--version"])
+    except Exception:
+        able = False
+    if not able:
+        raise Stopped("This Windows cannot unpack ComfyUI by itself. " + by_hand)
+    clear_folder(part)                       # a half unpacked folder from before
+    try:
+        os.makedirs(part)
+    except OSError:                          # still held, perhaps by an unpacking that a closed board left running
+        raise Stopped("The folder %s is still in use. Press Install again in a few minutes." % part)
+    with tempfile.TemporaryFile() as said:
+        p = subprocess.Popen([tar, "-xf", arch, "-C", part, "--strip-components=1"], stdout=subprocess.DEVNULL, stderr=said,
+                             stdin=subprocess.DEVNULL, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        while p.poll() is None:
+            if st["stop"].wait(0.5):
+                p.kill()
+                p.wait()
+                raise Paused()
+        said.seek(0)
+        words = said.read().decode("utf-8", "replace").strip().splitlines()
+    if p.returncode != 0 or not comfy_there(part):
+        clear_folder(part)
+        all_said = " ".join(words)
+        if "space left" in all_said:
+            raise Stopped("The disk is full. Make room, then press Install to go on.")
+        if any(w in all_said for w in ("Seek error", "Decompression failed", "Truncated", "Damaged", "CRC")):
+            try:                             # the download itself is damaged: the next Install fetches it again
+                os.remove(arch)
+            except OSError:
+                pass
+            raise Stopped("The download of ComfyUI arrived damaged. Press Install to fetch it again.")
+        raise Stopped("Windows could not unpack ComfyUI%s. %s" % (" (%s)" % words[0][:160] if words else "", by_hand))
+    for attempt in range(10):                # a virus scanner may still hold a file for a moment
+        try:
+            if os.path.isdir(target):
+                os.rmdir(target)             # empty: install_target() names another folder when this one holds things
+            os.rename(part, target)
+            break
+        except OSError:
+            if attempt == 9:
+                raise Stopped("ComfyUI is unpacked in %s, but the folder could not get its name. Rename it to %s by hand, then choose it above."
+                              % (part, os.path.basename(target)))
+            time.sleep(1)
+    try:
+        os.remove(arch)
+    except OSError:
+        pass
+
+
+def install_run(things, target, there):
+    st = INSTALL
+    try:
+        if not there:                        # ComfyUI first: the model files go into its folder
+            st.update(now="ComfyUI", file="", step="get")
+            arch = target + ".7z"
+            if not os.path.isfile(arch):
+                fetch(COMFY_7Z, arch, COMFY_BYTES[0])
+            st.update(step="unpack", done=0, total=0)
+            unpack(arch, target)
+            s = settings()
+            s["comfy_dir"] = target
+            write_settings(s)
+        links = model_links(target, True)
+        for feature, _, files in FEATURES:
+            for folder, name in files if feature in things else ():
+                dest = os.path.join(target, "ComfyUI", "models", folder, name)
+                if not os.path.isfile(dest):
+                    url = links.get(name, "")
+                    st.update(now=feature, file=name, step="get", done=0, total=0)
+                    fetch(url if url.startswith(FETCH_FROM) else MODEL_URLS[name], dest, MODEL_BYTES.get(name, 0))
+    except Paused:
+        pass
+    except Stopped as e:
+        st["error"] = str(e)
+    except Exception as e:
+        st["error"] = "Install stopped: %s: %s" % (type(e).__name__, e)
+    finally:
+        st.update(on=False, now="", file="", step="", done=0, total=0)
+
+
+def install(body):
+    """Setup's Install button: fetches what is ticked there, in a thread of its own, so Setup and the board stay free."""
+    st = INSTALL
+    with st["lock"]:
+        if not st["on"]:
+            s = settings()
+            if "comfy_dir" in body:          # the folder as it stands in Setup's field, perhaps typed a moment ago
+                s["comfy_dir"] = chosen_folder(body["comfy_dir"])
+                write_settings(s)
+            d = s["comfy_dir"]
+            there = comfy_there(d)
+            target = d if there else install_target(d)
+            things = [f for f, _, _ in FEATURES if f in body.get("things", [])]
+            need = 0 if there else max(0, COMFY_BYTES[0] - (bytes_of(target + ".7z") or bytes_of(target + ".7z.part"))) + COMFY_BYTES[1]
+            for folder, name in ((a, b) for f, _, files in FEATURES if f in things for a, b in files):
+                dest = os.path.join(target, "ComfyUI", "models", folder, name)
+                need += 0 if os.path.isfile(dest) else max(0, MODEL_BYTES.get(name, 0) - bytes_of(dest + ".part"))
+            free = disk_free(target)
+            st["error"] = ""
+            if free is not None and need > free:
+                st["error"] = "Not enough room on this disk: %d GB needed, %d GB free." % (-(-need // 2 ** 30), free // 2 ** 30)
+            elif things or not there:
+                st.update(on=True, things=([] if there else ["ComfyUI"]) + things, now="", file="", step="", done=0, total=0)
+                st["stop"].clear()
+                threading.Thread(target=install_run, args=(things, target, there), daemon=True).start()
+    return setup_state()
+
+
+def install_stop():
+    """Setup's Pause: what is fetched so far stays, and the next Install goes on from it."""
+    st = INSTALL
+    st["stop"].set()
+    for _ in range(20):                      # it ends between two pieces of a download: wait for that a moment
+        if not st["on"]:
+            break
+        time.sleep(0.1)
+    return setup_state()
 
 
 def comfy_listens():
@@ -313,9 +618,13 @@ def start_comfy():
     import subprocess
     log = open(os.path.join(HERE, "comfy.log"), "ab")
     # the portable build's own start line; local only, no --listen
-    COMFY_PROC[0] = subprocess.Popen([py, "-s", os.path.join("ComfyUI", "main.py"), "--windows-standalone-build", "--disable-auto-launch"],
-                     cwd=d, stdout=log, stderr=log, stdin=subprocess.DEVNULL,
-                     creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
+    try:
+        COMFY_PROC[0] = subprocess.Popen([py, "-s", os.path.join("ComfyUI", "main.py"), "--windows-standalone-build", "--disable-auto-launch"],
+                         cwd=d, stdout=log, stderr=log, stdin=subprocess.DEVNULL,
+                         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
+    except OSError:                          # a python.exe that is broken or only half unpacked
+        log.close()
+        return {"error": "ComfyUI did not start: the python.exe in its folder could not be run."}
     return {"started": True}
 
 
@@ -1713,6 +2022,9 @@ class Handler(BaseHTTPRequestHandler):
     def local(self):  # only answer when addressed as this machine
         return self.headers.get("Host", "") in ("127.0.0.1:%d" % PORT, "localhost:%d" % PORT)
 
+    def own(self):  # a browser names the page that asks: only the board's own pages may change anything, no other website
+        return self.headers.get("Origin") in (None, "http://127.0.0.1:%d" % PORT, "http://localhost:%d" % PORT)
+
     def page(self, name, ctype="text/html; charset=utf-8"):
         with open(os.path.join(HERE, name), "rb") as f:
             self.reply(200, f.read(), ctype)
@@ -1809,7 +2121,7 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(500, {"error": "%s: %s" % (type(e).__name__, e)})
 
     def post(self):
-        if not self.local():
+        if not self.local() or not self.own():
             return self.reply(403, {"error": "local only"})
         try:
             raw = self.rfile.read(int(self.headers.get("Content-Length", 0)))
@@ -1821,11 +2133,15 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(200, list_dirs(str(json.loads(raw).get("path", ""))))
             if self.path == "/api/setup":
                 body, s = json.loads(raw), settings()
-                if "comfy_dir" in body:
-                    v = str(body["comfy_dir"]).strip().strip('"')
-                    s["comfy_dir"] = os.path.normpath(v) if v else ""
-                write_settings(s)
+                if "comfy_dir" in body and not INSTALL["on"]:   # while Install runs, the folder it fills stays the folder
+                    s["comfy_dir"] = chosen_folder(body["comfy_dir"])
+                    INSTALL["error"] = ""
+                    write_settings(s)
                 return self.reply(200, setup_state())
+            if self.path == "/api/install":
+                return self.reply(200, install(json.loads(raw)))
+            if self.path == "/api/install_stop":
+                return self.reply(200, install_stop())
             if self.path == "/api/cloud":
                 return self.reply(200, cloud_switch(json.loads(raw)))
             if self.path == "/api/keep":
