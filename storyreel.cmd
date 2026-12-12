@@ -1,12 +1,14 @@
 @echo off
 rem storyreel: the board's work from the command line. "storyreel help" says what it can do.
-rem It runs with the same Python as the board: ComfyUI's own (its folder is saved on the board's Setup page), else one
-rem installed on this computer. colour and describe need Pillow, which ComfyUI's Python has.
+rem It runs with ComfyUI's own Python where its folder is saved on the board's Setup page: colour and describe need
+rem Pillow, which that one has. Else with the Python that comes with Storyreel.zip (the folder "python"), else with one
+rem installed on this computer.
 setlocal
 set "HERE=%~dp0"
 set "PYEXE="
 set "PYARGS="
 if exist "%HERE%board_settings.json" for /f "usebackq delims=" %%P in (`powershell -NoProfile -Command "try { $d = (Get-Content -Raw -LiteralPath ($env:HERE + 'board_settings.json') | ConvertFrom-Json).comfy_dir; if ($d) { $p = Join-Path $d 'python_embeded\python.exe'; if (Test-Path -LiteralPath $p) { $p } } } catch {}"`) do set "PYEXE=%%P"
+if not defined PYEXE if exist "%HERE%python\python.exe" set "PYEXE=%HERE%python\python.exe"
 if not defined PYEXE call :try py -3
 if not defined PYEXE call :try python
 if not defined PYEXE goto nopython

@@ -10,3 +10,8 @@
 *.webp binary
 *.mp4 binary
 *.webm binary
+
+# The tools that make the download are not part of it.
+.gitattributes export-ignore
+.gitignore export-ignore
+make_zip.py export-ignore

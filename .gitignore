@@ -19,3 +19,8 @@ cloud.json
 cloud.json.tmp
 cloud_usage.json
 cloud_usage.json.tmp
+
+# the download, as make_zip.py makes it, and the Python inside it (the folder an unpacked Storyreel.zip holds)
+/Storyreel.zip
+/Storyreel.zip.part
+/python/
