@@ -13,8 +13,6 @@ DRAFT of 2026-12-04, not published. Before this goes public:
 
 Storyreel is a storyboard for the rough stage. Fast iterations with the help of AI: sketch a shot, rough details get added, time it to music.
 
-<!-- DEMO VIDEO: about 60 seconds, a scribble turning into a drawing, then the film playing over its music.
-     Put the video on the project page and a still of it in docs/demo.jpg, then take this comment away. -->
 [![A rough sketch on the left and the drawing the model made of it on the right](docs/demo.jpg)](https://storyreel.ch)
 
 ## Why it was made
@@ -90,7 +88,7 @@ Storyreel ships no model. When you press Install, Setup fetches them from their 
 
 - [FLUX.2 klein 4B](https://huggingface.co/black-forest-labs/FLUX.2-klein-4b-fp8) by Black Forest Labs completes the drawings. Apache 2.0.
 - Its text encoder, [Qwen3 4B](https://huggingface.co/Qwen/Qwen3-4B). Apache 2.0.
-- The FLUX.2 VAE. <!-- TODO: confirm its licence at the official source and link that source; the repackaged file the board links to today sits in a repository tagged non-commercial. -->
+- The FLUX.2 VAE, part of [FLUX.2 klein 4B](https://huggingface.co/black-forest-labs/FLUX.2-klein-4B). Apache 2.0.
 - Optional: [Qwen3-VL](https://huggingface.co/Comfy-Org/Qwen3-VL) describes a drawing in words (Apache 2.0), and [ACE-Step 1.5](https://huggingface.co/ACE-Step/Ace-Step1.5) makes music (MIT).
 
 ## Some time in the future
