@@ -7,7 +7,7 @@ setlocal
 set "HERE=%~dp0"
 set "PYEXE="
 set "PYARGS="
-if exist "%HERE%board_settings.json" for /f "usebackq delims=" %%P in (`powershell -NoProfile -Command "try { $d = (Get-Content -Raw -LiteralPath ($env:HERE + 'board_settings.json') | ConvertFrom-Json).comfy_dir; if ($d) { $p = Join-Path $d 'python_embeded\python.exe'; if (Test-Path -LiteralPath $p) { $p } } } catch {}"`) do set "PYEXE=%%P"
+if exist "%HERE%board_settings.json" for /f "usebackq delims=" %%P in (`powershell -NoProfile -Command "try { $d = (Get-Content -Raw -LiteralPath ($env:HERE + 'board_settings.json') | ConvertFrom-Json).comfy_dir; if ($d) { $p = Join-Path ([IO.Path]::Combine($env:HERE, $d)) 'python_embeded\python.exe'; if (Test-Path -LiteralPath $p) { $p } } } catch {}"`) do set "PYEXE=%%P"
 if not defined PYEXE if exist "%HERE%python\python.exe" set "PYEXE=%HERE%python\python.exe"
 if not defined PYEXE call :try py -3
 if not defined PYEXE call :try python

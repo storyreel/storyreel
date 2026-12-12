@@ -244,14 +244,28 @@ def settings():
         with open(SETTINGS, encoding="utf-8") as f:
             raw = json.load(f)
         s.update({k: str(v) for k, v in raw.items() if k in s})
+        if s["comfy_dir"] and not os.path.isabs(s["comfy_dir"]):   # saved as a path from the board's own folder: see write_settings
+            s["comfy_dir"] = os.path.normpath(os.path.join(HERE, s["comfy_dir"]))
         recent = [str(v) for v in raw.get("recent", []) if isinstance(v, str)][:12]
     except (OSError, ValueError, AttributeError):
         pass
+    if not s["comfy_dir"] and comfy_there(os.path.join(HERE, "ComfyUI_windows_portable")):
+        s["comfy_dir"] = os.path.join(HERE, "ComfyUI_windows_portable")   # none saved, but one stands where Install puts it
     s["recent"] = recent                     # project folders opened before, newest first
     return s
 
 
 def write_settings(s):
+    # A ComfyUI folder inside the board's own folder (Install puts it there) is saved as its path from that folder,
+    # not as a full path: the board's folder may be moved, renamed or copied, and a full path would lead nowhere then.
+    s = dict(s)
+    d = s.get("comfy_dir") or ""
+    try:
+        rel = os.path.relpath(d, HERE) if os.path.isabs(d) else ""
+    except ValueError:                       # a folder on another drive
+        rel = ""
+    if rel and rel != ".." and not rel.startswith(".." + os.sep) and not os.path.isabs(rel):
+        s["comfy_dir"] = rel
     with open(SETTINGS, "w", encoding="utf-8") as f:
         json.dump(s, f, indent=1)
 
