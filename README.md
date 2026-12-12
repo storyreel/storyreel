@@ -17,15 +17,13 @@ Storyreel is a storyboard for the rough stage. Fast iterations with the help of 
      Put the video on the project page and a still of it in docs/demo.jpg, then take this comment away. -->
 [![A rough sketch on the left and the drawing the model made of it on the right](docs/demo.jpg)](https://storyreel.ch)
 
-## Why I made it
+## Why it was made
 
-I wanted to plan a 3D film without spending days drawing storyboards. So I built Storyreel. You sketch a shot roughly, and AI turns the sketch into a clearer picture. If you love drawing your boards by hand, this probably isn't for you.
+I planned a 3D film and wanted a story reel quickly. So I built it: Storyreel. You sketch a shot roughly, and AI helps turn the sketch into a clearer picture. If you love drawing your boards by hand, this probably isn't for you.
 
 Storyreel is free and open source. The AI runs on your own graphics card (12 GB or more), with ComfyUI and its models (about 16 GB).
 
 For a simple setup, I built a cloud connection, and I charge for it. It runs in the browser and works on iPad, Mac and laptops.
-
-I made it for my own film. Maybe it helps with yours.
 
 Support happens in my spare time, but I try.
 
@@ -49,8 +47,8 @@ For an easy setup or on a laptop, I opened a cloud renderer and offer render pac
 
 | | On your own computer | Storyreel cloud |
 |---|---|---|
-| What it costs | Nothing. | Paid by the hour of drawing. No subscription. |
-| What you need | A graphics card with 12 GB of memory or more, and ComfyUI. | The board, a small download. No graphics card and no model files. |
+| What it costs | Nothing. | Paid by the minute of drawing. No subscription. |
+| What you need | A graphics card with 12 GB of memory or more, and ComfyUI. | The board, as a download or in your browser. No graphics card and no model files. |
 
 ## Set it up on Windows
 
@@ -99,9 +97,6 @@ Storyreel ships no model. When you press Install, Setup fetches them from their 
 
 - Paper import
 - More drawing styles
-- iPad
-- Keyboard shortcuts
-- Mac
 
 **Ideas, bugs, questions?** Write to [hello@storyreel.ch](mailto:hello@storyreel.ch) or [open an issue](https://github.com/storyreel/storyreel/issues).
 
@@ -111,4 +106,4 @@ Storyreel is free software under the [GNU Affero General Public License, version
 
 © 2026 [Moritz Köhler](https://moritzkoehler.ch). Made in Switzerland. Project page: [storyreel.ch](https://storyreel.ch)
 
-If it helps you, a coffee is welcome. <!-- TODO: coffee link -->
+If it helps you, a coffee is welcome. [Buy me a coffee](https://buymeacoffee.com/moritzk)
