@@ -4,7 +4,7 @@ DRAFT of 2026-12-04, not published. Before this goes public:
   2. The cloud works. This text is written as if it were open; don't publish before it is.
   3. The licence of the FLUX.2 VAE file is confirmed at its official source (see "The models").
   4. The coffee link works, and hello@storyreel.ch receives mail.
-  5. A GitHub release v1.0.0 has a file named exactly Storyreel.zip (step 2 of "Set it up on Windows" and the page's button link to it).
+  5. A GitHub release v1.0.0 has a file named exactly Storyreel.zip (step 1 of "Set it up on Windows" and the page's button link to it).
 -->
 
 # Storyreel
@@ -19,9 +19,11 @@ Storyreel is a storyboard for the rough stage. Fast iterations with the help of 
 
 ## Why I made it
 
-I needed a tool to get me going on a 3D film, but I'm not that into drawing storyboards. So Storyreel came to life. With the help of AI, it turns bad drawings into slightly less bad drawings. If you love drawing your boards by hand, this probably isn't for you.
+I wanted to plan a 3D film without spending days drawing storyboards. So I built Storyreel. You sketch a shot roughly, and AI turns the sketch into a clearer picture. If you love drawing your boards by hand, this probably isn't for you.
 
-It's free and open source. For the AI, it needs your own graphics card (12 GB or more) and ComfyUI (about 16 GB with its models). On a laptop, or if you want a simple setup, you can use cloud rendering instead. I sell packages for it. They're not free.
+Storyreel is free and open source. The AI runs on your own graphics card (12 GB or more), with ComfyUI and its models (about 16 GB).
+
+For a simple setup, I built a cloud connection, and I charge for it. It runs in the browser and works on iPad, Mac and laptops.
 
 I made it for my own film. Maybe it helps with yours.
 
@@ -56,22 +58,23 @@ What you need:
 
 - Windows 10 or 11.
 - A graphics card with 12 GB of memory or more.
-- [ComfyUI, the portable Windows version](https://docs.comfy.org/installation/comfyui_portable_windows), in a current version: the model needs one from 2026. No extra nodes are needed.
 - About 16 GB of disk space: 4 GB for ComfyUI and 12 GB for the three model files that complete drawings. Describing a drawing in words takes another 5 GB, music 9 GB, and music in high quality another 19 GB. Install only what you want to use.
 - Chrome or Edge.
 
-You don't need to install Python. The board's server is one file that runs with the Python inside ComfyUI.
+You don't need to install Python. Storyreel.zip brings its own.
 
 <!-- TODO when the cloud opens: the steps for the cloud (no ComfyUI, no model files). -->
 
 Steps:
 
-1. Unpack ComfyUI anywhere.
-2. Download [Storyreel.zip](https://github.com/storyreel/storyreel/releases/latest/download/Storyreel.zip), the newest version, and unpack it anywhere. Or `git clone https://github.com/storyreel/storyreel.git`.
-3. Drag your ComfyUI folder (the one that holds `python_embeded`) onto `start_board.bat`. The board opens at `http://127.0.0.1:8190` and asks for a folder for your first film. Pick one, or make a new one.
-4. In the board, open **Setup** (top right) and choose your ComfyUI folder. From now on a double click on `start_board.bat` is enough.
-5. Press **Install**. Setup fetches the model files for "Complete drawings"; tick the other lines if you want them too. You can also download the files yourself: Setup lists them with their official links.
-6. Start ComfyUI with the **ComfyUI** button at the top of the board, and draw.
+1. Download [Storyreel.zip](https://github.com/storyreel/storyreel/releases/latest/download/Storyreel.zip), the newest version, and unpack it anywhere.
+2. Double-click `start_board.bat`. The board opens at `http://127.0.0.1:8190` and asks for a name for your first film.
+3. In the board, open **Setup** (top right) and press **Install**. Setup fetches ComfyUI and the model files for "Complete drawings"; tick the other lines if you want them too. You can also download the files yourself: Setup lists them with their official links.
+4. Start ComfyUI with the **ComfyUI** button at the top of the board, and draw.
+
+If you have the portable ComfyUI already, choose its folder in Setup before you press Install. It needs a version from 2026 and no extra nodes.
+
+From a clone (`git clone https://github.com/storyreel/storyreel.git`) the board runs with ComfyUI's Python or with one installed on your computer.
 
 ## Where your film lives
 
