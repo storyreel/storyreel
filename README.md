@@ -59,8 +59,6 @@ What you need:
 
 You don't need to install Python. Storyreel.zip brings its own.
 
-<!-- TODO when the cloud opens: the steps for the cloud (no ComfyUI, no model files). -->
-
 Steps:
 
 1. Download [Storyreel.zip](https://github.com/storyreel/storyreel/releases/latest/download/Storyreel.zip), the newest version, and unpack it anywhere.
@@ -69,6 +67,8 @@ Steps:
 4. Start ComfyUI with the **ComfyUI** button at the top of the board, and draw.
 
 If you have the portable ComfyUI already, choose its folder in Setup before you press Install. It needs a version from 2026 and no extra nodes.
+
+**Without a graphics card:** do steps 1 and 2, then click the **ComfyUI** button at the top of the board and choose **Cloud**. A rented card does the drawing, and the first 10 minutes are free. Or skip the download and open [board.storyreel.ch](https://board.storyreel.ch) in your browser.
 
 From a clone (`git clone https://github.com/storyreel/storyreel.git`) the board runs with ComfyUI's Python or with one installed on your computer.
 
