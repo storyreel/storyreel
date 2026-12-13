@@ -26,7 +26,7 @@ PYTHON = "https://www.python.org/ftp/python/3.14.11/python-3.14.11-embed-amd64.z
 PYTHON_BYTES = 12663205
 PYTHON_SHA256 = "52b9775fe08eb7344068fb2ea161482cd78fdccbbe921603271cd60aaaec5964"
 # Files of this computer that a download must never hold. Git does not know them; this is the second lock.
-NEVER = ("board_settings.json", "cloud_test_settings.json", "cloud.json", "cloud_usage.json", "cloud_door.py")
+NEVER = ("board_settings.json", "cloud_test_settings.json", "cloud.json", "cloud_usage.json")
 NEEDED = ("start_board.bat", "board_server.py", "board.html", "python/python.exe")
 
 

@@ -2210,7 +2210,7 @@ if __name__ == "__main__":
     last = settings()["project"]             # reopen the project of last time, if it is still there
     if last and os.path.isdir(last):
         use_project(last)
-    if os.path.isfile(os.path.join(HERE, "cloud_door.py")):   # your own card in the cloud, if you have one
+    if os.path.isfile(os.path.join(HERE, "cloud_door.py")):   # the way to the cloud: without that file the board has none
         sys.path.insert(0, HERE)             # ComfyUI's own Python does not look beside the script
         import cloud_door
         cloud_door.plug(sys.modules[__name__])
