@@ -23,7 +23,7 @@ function expand(text) {                  // the cast's descriptions in place of 
 }
 function scStep() { remember(); held = null; }   // a shot comes or goes: a step for Ctrl+Z on the board. Typing is not one, as in the board's own fields
 function scSettle() {                    // after shots came or went
-  tidy(); fixCur(); if (!curShot() && !cur.card) cur = { card: board.shots[0].cards[phase] || null, shot: board.shots[0].id };
+  tidy(); fixCur(); if (!curShot() && !cur.card && board.shots[0].cards[phase]) cur = { card: board.shots[0].cards[phase], shot: board.shots[0].id };   // as at the start: an empty first shot is not picked
   t = target = Math.min(t, total()); monKey = ""; saveBoard(); scCount();
 }
 function scSay(text) { clearTimeout(sayScript); $("sstat").textContent = $("sstat").title = text || ""; if (text) sayScript = setTimeout(() => scSay(""), 9000); }
