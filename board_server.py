@@ -25,6 +25,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import socket
 import sys
 import threading
@@ -1691,33 +1692,112 @@ def v2_clean(body):
 # ---------- projects ----------
 def project_state():
     st = settings()
-    return {"project": ROOT or "", "name": os.path.basename(ROOT) if ROOT else "",
+    return {"project": ROOT or "", "name": os.path.basename(ROOT) if ROOT else "", "home": films_home(),
             "recent": [{"path": r, "name": os.path.basename(r), "there": os.path.isdir(r)} for r in st["recent"]]}
 
 
+UNTITLED = "Untitled film"                   # the name of a film that has none yet; a second one is "Untitled film 2"
+
+
+def films_home():
+    """Where a film goes when nobody chose a place: the Documents folder, or the home folder."""
+    if os.name == "nt":
+        try:                                 # Windows says where Documents is: it is not always in the home folder (OneDrive moves it)
+            import ctypes
+            buf = ctypes.create_unicode_buffer(260)
+            if ctypes.windll.shell32.SHGetFolderPathW(None, 5, None, 0, buf) == 0 and os.path.isdir(buf.value):
+                return os.path.normpath(buf.value)
+        except Exception:
+            pass
+    home = os.path.expanduser("~")
+    docs = os.path.join(home, "Documents")
+    return docs if os.path.isdir(docs) else home
+
+
+def move_folder(old, new):
+    """Moves a film's folder. Returns "" when it is in the new place, or what went wrong: then it is where it was."""
+    other_drive = os.path.splitdrive(os.path.abspath(old))[0].lower() != os.path.splitdrive(os.path.abspath(new))[0].lower()
+    for go in range(10):                     # on the same drive: at once, and as a whole or not at all
+        try:
+            os.rename(old, new)
+            return ""
+        except OSError as e:
+            if other_drive:
+                break
+            if go == 9 or not isinstance(e, PermissionError):
+                return ("The film's folder could not be moved (%s). A program may have one of its files open: "
+                        "close it and try again." % (e.strerror or e))
+            time.sleep(0.3)                  # a virus scanner or Windows' search may look into a new file for a moment
+    try:                                     # another drive: all of it is copied first, and only then the old folder goes
+        shutil.copytree(old, new)
+    except OSError as e:
+        shutil.rmtree(new, ignore_errors=True)
+        return "The film could not be copied to that place (%s)." % (e.strerror or e)
+    shutil.rmtree(old, ignore_errors=True)   # a file that cannot be removed stays behind; the film itself is in the new place
+    return ""
+
+
+OPENING = threading.Lock()                   # one change of the open film at a time
+
+
 def open_project(body):
-    """Open a folder as the project. With "create", "path" is the parent and "name" the new folder to make in it."""
-    path, create = os.path.normpath(str(body.get("path", "")).strip().strip('"')), bool(body.get("create"))
-    if create:
+    """Open a folder as the project. With "create", "path" is the parent and "name" the new folder to make in it.
+    With "untitled", a film is made without a name: "Untitled film", in "path" or else in Documents, so the board can
+    start at once. With "move", the open film's folder becomes "path"/"name": the film is saved under a name, or in
+    another place."""
+    with OPENING:
+        return open_project_now(body)
+
+
+def open_project_now(body):
+    path = os.path.normpath(str(body.get("path", "")).strip().strip('"'))
+    create, untitled, move = bool(body.get("create")), bool(body.get("untitled")), bool(body.get("move"))
+    if move and ROOT is None:
+        return {"error": "No film is open."}
+    if untitled:
+        chosen = bool(str(body.get("path", "")).strip())
+        if ROOT is not None and not chosen:  # the board's start asks for one when no film is open: a second page that asks gets the first one's
+            return project_state()
+        home = path if chosen else films_home()
+        if not os.path.isabs(home) or not os.path.isdir(home):
+            return {"error": "The folder to create it in does not exist." if chosen else "No place for a first film was found."}
+        path = next((p for p in (os.path.join(home, UNTITLED + (" %d" % n if n > 1 else "")) for n in range(1, 1000))
+                     if not os.path.exists(p)), "")
+        if not path:
+            return {"error": "Give the new film a name."}
+    elif create or move:
         name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "", str(body.get("name", ""))).strip(" .")[:60]
         if not name:
-            return {"error": "Give the new project a name."}
+            return {"error": "Give the film a name." if move else "Give the new project a name."}
         if not os.path.isdir(path):
-            return {"error": "The folder to create it in does not exist."}
+            return {"error": "The folder to put it in does not exist." if move else "The folder to create it in does not exist."}
         path = os.path.join(path, name)
-        if os.path.exists(path):
-            return {"error": "A folder with that name is already there. Open it instead."}
+        same = move and os.path.normcase(path) == os.path.normcase(ROOT)   # the folder it is in, perhaps written with other capitals
+        if same and path == ROOT:
+            return {"error": "The film is in that folder under that name already."}
+        if move and not same and os.path.normcase(path).startswith(os.path.normcase(ROOT) + os.sep):
+            return {"error": "A film cannot go into its own folder."}
+        if os.path.exists(path) and not same:
+            return {"error": "A folder with that name is already there. " + ("Choose another name." if move else "Open it instead.")}
     elif not os.path.isabs(path) or not os.path.isdir(path):
         return {"error": "That folder does not exist."}
+    old = ROOT
     with GATE:                               # see AtWork: wait until nothing is at work on the project that is open now
         if not GATE.wait_for(lambda: not AT_WORK[0], timeout=20):
             return {"error": "The board is still at work on the open film (a picture or music is being made). Try again when it is done."}
-        if create:
+        if move:
+            wrong = move_folder(ROOT, path)
+            if wrong:
+                return {"error": wrong}
+            for k in [k for k in SEEN if os.path.normcase(k).startswith(os.path.normcase(old) + os.sep)]:
+                SEEN.pop(k, None)            # what was read there says nothing about a film that is made in that place later
+        elif create or untitled:
             os.makedirs(path)
         use_project(path)
     st = settings()
     st["project"] = ROOT
-    st["recent"] = [ROOT] + [r for r in st["recent"] if os.path.normcase(r) != os.path.normcase(ROOT)][:11]
+    before = [r for r in st["recent"] if not (move and os.path.normcase(r) == os.path.normcase(old))]   # a moved film is no longer where it was
+    st["recent"] = [ROOT] + [r for r in before if os.path.normcase(r) != os.path.normcase(ROOT)][:11]
     write_settings(st)
     return project_state()
 
@@ -2081,20 +2161,27 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(416, {"error": "bad range"}, extra=[("Content-Range", "bytes */%d" % size)])
             code = 206
         left = end - start + 1
-        with open(path, "rb") as f:
-            self.send_response(code)
-            for k, v in [("Content-Type", TYPES[ext]), ("Content-Length", str(left)), ("Cache-Control", "no-store"), ("Accept-Ranges", "bytes")] \
-                    + ([("Content-Range", "bytes %d-%d/%d" % (start, end, size))] if code == 206 else []):
-                self.send_header(k, v)
-            self.end_headers()
-            f.seek(start)
-            while left > 0:                  # in pieces: a render can be a large video
-                piece = f.read(min(left, 1 << 20))
-                if not piece:
-                    break
-                self.wfile.write(piece)
-                left -= len(piece)
-        if left:                             # the file got shorter while it was sent: this answer cannot be completed
+        self.send_response(code)
+        for k, v in [("Content-Type", TYPES[ext]), ("Content-Length", str(left)), ("Cache-Control", "no-store"), ("Accept-Ranges", "bytes")] \
+                + ([("Content-Range", "bytes %d-%d/%d" % (start, end, size))] if code == 206 else []):
+            self.send_header(k, v)
+        self.end_headers()
+        # In pieces: a render can be a large video. The file is open only while a piece is read, not while the browser
+        # takes its time with it (a player that pauses stops taking): Windows moves or renames no folder while one of
+        # its files is open, and a film's folder has to be able to move (open_project, "move").
+        while left > 0:
+            try:
+                with open(path, "rb") as f:
+                    f.seek(start)
+                    piece = f.read(min(left, 1 << 20))
+            except OSError:
+                piece = b""
+            if not piece:
+                break
+            self.wfile.write(piece)
+            start += len(piece)
+            left -= len(piece)
+        if left:                             # the file got shorter or went away while it was sent: this answer cannot be completed
             self.close_connection = True
 
     def do_GET(self):

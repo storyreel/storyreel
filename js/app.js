@@ -356,8 +356,12 @@ addEventListener("message", e => {         // the cloud's page in the Drawing ti
    with the folder it will be made in. The folders of this computer show only when asked for: to pick where the new
    film goes, or to open a folder that is not in the list. With no film open the window stays until one is chosen.
    Before another film opens, everything of this film is written; then the page loads again, so nothing of the film
-   that was open is left on it. */
+   that was open is left on it.
+   A film needs no name to begin: the board's first start makes an "Untitled film" in Documents by itself (see start),
+   and so does Create with the name left empty. "Save as…" gives the open film its name and its place later: the same
+   fields as for a new film, and the film's folder moves there. */
 const FOLDER = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.5V18a1.5 1.5 0 0 0 1.5 1.5h15A1.5 1.5 0 0 0 21 18V9a1.5 1.5 0 0 0-1.5-1.5H12l-2-2.5H4.5A1.5 1.5 0 0 0 3 6.5z"></path></svg>';
+const UNTITLED = "Untitled film";          // what the board's server calls a film without a name (board_server.py); a second one is "Untitled film 2"
 async function openProjects(must) {        // must: no film is open, so the window stays until one is chosen
   if ($("picker")) return;
   let st; try { st = await (await fetch("/api/project")).json(); } catch (e) { return say("The board's server did not answer.", "err"); }
@@ -380,23 +384,42 @@ async function openProjects(must) {        // must: no film is open, so the wind
              Object.assign(el("small"), { textContent: here ? "open" : r.there ? r.path.replace(/[\\/][^\\/]+$/, "") : "not found" }));   // the folder it lies in; the whole path is in the title
     b.title = r.path; b.disabled = here || !r.there; b.classList.toggle("on", here); b.onclick = () => useProject({ path: r.path }, err); films.append(b);
   }
-  if (!st.recent.length) films.append(Object.assign(el("div", "dimtxt"), { textContent: "No film yet. Give the first one a name." }));
+  if (!st.recent.length) films.append(Object.assign(el("div", "dimtxt"), { textContent: "No film yet." }));
 
-  // a new film: its name, and the folder that will be made for it
-  const fresh = el("div", "new"), name = el("input"), make = el("button", "pri"), where = el("div", "where"), at = el("code"), change = el("button", "lnk"), other = el("button", "lnk");
-  let home = st.project ? st.project.replace(/[\\/][^\\/]+$/, "") : "";     // a new film goes beside the open one
-  if (/^[A-Za-z]:$/.test(home)) home += "\\";
-  if (!home) try {                         // the first film: into Documents, or the home folder
-    const top = await post("/api/dirs", { path: "" }), h = top.dirs[top.dirs.length - 1];
-    if (h) home = ((await post("/api/dirs", { path: h.path })).dirs.find(d => /^documents$/i.test(d.name)) || h).path;
-  } catch (e) {}
-  const whereUI = () => { at.textContent = home ? join(home, name.value.trim() || "…") : "Choose where it goes"; make.disabled = !home; };
-  name.type = "text"; name.maxLength = 60; name.placeholder = "Name"; name.setAttribute("aria-label", "Name of the new film"); name.oninput = () => { err.textContent = ""; whereUI(); };
-  make.textContent = "Create";
-  make.onclick = () => { if (!name.value.trim()) { err.textContent = "Give the new film a name."; name.focus(); return; } useProject({ path: home, name: name.value, create: true }, err); };
+  // a new film: its name, and the folder that will be made for it. Without a name it is an "Untitled film".
+  // The same fields save the open film under a name, or in another place ("Save as…"): then its folder moves there
+  const lbl = el("div", "lbl"), fresh = el("div", "new"), name = el("input"), make = el("button", "pri"), where = el("div", "where"), at = el("code"), change = el("button", "lnk"), other = el("button", "lnk"), keep = el("button", "lnk");
+  const beside = () => { const d = st.project.replace(/[\\/][^\\/]+$/, ""); return /^[A-Za-z]:$/.test(d) ? d + "\\" : d; };   // the folder the open film lies in
+  const knows = "home" in st;              // the board's server knows films without a name and "Save as…". One from before that takes both for a plain open of that folder (it can still be running when the board's files were renewed): with such a one this window asks for a name and has no "Save as…", as before
+  let saving = false, home = st.project ? beside() : st.home || "", noname = UNTITLED;   // a new film goes beside the open one; the first film into Documents, or the home folder
+  const whereUI = () => { at.textContent = home ? join(home, name.value.trim() || (saving || !knows ? "…" : noname)) : "Choose where it goes"; make.disabled = !home; };
+  const free = async () => {               // what a film without a name will be called in that folder: the first of "Untitled film", "Untitled film 2", … that is not there yet (the server decides it the same way)
+    if (!knows) return;
+    const at0 = home; let there = [];
+    try { there = (await post("/api/dirs", { path: home })).dirs.map(d => d.name.toLowerCase()); } catch (e) {}
+    if (home !== at0) return;
+    for (let n = 1; n < 1000; n++) { noname = UNTITLED + (n > 1 ? " " + n : ""); if (!there.includes(noname.toLowerCase())) break; }
+    whereUI();
+  };
+  const formUI = () => {
+    lbl.textContent = saving ? "Save this film as" : "New film"; make.textContent = saving ? "Save" : "Create"; keep.setAttribute("aria-pressed", saving);
+    name.setAttribute("aria-label", saving ? "Name to save this film under" : "Name of the new film");
+    change.title = saving ? "Pick the folder the film goes to" : "Pick the folder the new film is made in";
+  };
+  name.type = "text"; name.maxLength = 60; name.placeholder = "Name"; name.oninput = () => { err.textContent = ""; whereUI(); };
+  make.onclick = () => {
+    const n = name.value.trim();
+    if (!n && (saving || !knows)) { err.textContent = saving ? "Give the film a name." : "Give the new film a name."; name.focus(); return; }
+    useProject(saving ? { path: home, name: n, move: true } : n ? { path: home, name: n, create: true } : { path: home, untitled: true }, err);
+  };
   name.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); make.click(); } });
-  change.textContent = "Change…"; change.title = "Pick the folder the new film is made in"; change.onclick = () => browse("where");
+  change.textContent = "Change…"; change.onclick = () => browse("where");
   other.textContent = "Open a folder…"; other.title = "Open a film that is not in the list, or start one in a folder you already have"; other.onclick = () => browse("open");
+  keep.textContent = "Save as…"; keep.title = "Give the open film a name, or another place. Its folder moves there."; keep.disabled = !st.project;
+  keep.onclick = () => {                   // the fields below turn to the open film, and back with a second click
+    saving = !saving; home = st.project ? beside() : st.home || ""; br.hidden = true; err.textContent = "";
+    name.value = saving && !st.name.startsWith(UNTITLED) ? st.name : ""; formUI(); whereUI(); free(); name.focus(); name.select();
+  };
   fresh.append(name, make); where.append(Object.assign(el("span"), { textContent: "Folder" }), at, change);
 
   // the folders of this computer, only when asked for. Its main button says what it does, and to which folder
@@ -419,16 +442,16 @@ async function openProjects(must) {        // must: no film is open, so the wind
   };
   const browse = async m => {
     if (!br.hidden && mode === m) { br.hidden = true; return; }             // the same button again closes it
-    mode = m; bl.textContent = m === "where" ? "Where the new film goes" : "Open a folder"; err.textContent = "";
+    mode = m; bl.textContent = m === "where" ? (saving ? "Where the film goes" : "Where the new film goes") : "Open a folder"; err.textContent = "";
     await go(home); br.hidden = false; br.scrollIntoView({ block: "nearest" });
   };
   up.textContent = "↑"; up.title = up.ariaLabel = "The folder above"; up.onclick = () => go(above || "");
   cancel.textContent = "Cancel"; cancel.onclick = () => { br.hidden = true; };
-  pick.onclick = () => { if (mode === "where") { home = folder; br.hidden = true; whereUI(); name.focus(); } else useProject({ path: folder }, err); };
+  pick.onclick = () => { if (mode === "where") { home = folder; br.hidden = true; whereUI(); free(); name.focus(); } else useProject({ path: folder }, err); };
   row.append(up, cur); acts.append(pick, cancel); br.append(bl, row, dirs, acts); br.hidden = true;
 
-  w.append(head, films, Object.assign(el("div", "lbl"), { textContent: "New film" }), fresh, where, other, br, err);
-  document.body.append(veil, w); whereUI();
+  w.append(head, films, ...(knows ? [keep] : []), lbl, fresh, where, other, br, err);
+  document.body.append(veil, w); formUI(); whereUI(); free();
   if (must || !st.recent.length) name.focus();
 }
 function closeProjects() { const w = $("picker"); if (w) { w.remove(); $("veil").remove(); } }
@@ -486,7 +509,11 @@ addEventListener("beforeunload", () => { flushPad(); });
 /* ---------- start ---------- */
 (async () => {
   engStatus(); setInterval(engStatus, 3000);   // ComfyUI or the cloud, asked at once beside the film. ComfyUI off: no notice, a small line in the empty Result says so
-  let j; try { j = await (await fetch("/api/v2/board")).json(); } catch (e) { j = { error: "The board's server did not answer." }; }
+  let j, first = false; try { j = await (await fetch("/api/v2/board")).json(); } catch (e) { j = { error: "The board's server did not answer." }; }
+  if (!j.board && j.no_project) try {       // no film is open, and none that was opened before is still there: the board starts one by itself, an "Untitled film" in Documents. Its name and its place can wait (Films, "Save as…")
+    const st = await (await fetch("/api/project")).json();
+    if ("home" in st && !st.recent.some(r => r.there) && !(await post("/api/project", { untitled: true })).error) { j = await (await fetch("/api/v2/board")).json(); first = true; }   // "home": only a server that knows such films is asked (see openProjects)
+  } catch (e) { j = { error: "The board's server did not answer." }; }
   if (!j.board) {
     $("projname").textContent = "No project";
     if (j.no_project) { say("No film is open yet."); openProjects(true); } else say(j.error || "Could not open the board.", "err");
@@ -499,5 +526,5 @@ addEventListener("beforeunload", () => { flushPad(); });
   { const on = board.rows.filter(rowOn), c = on.find(r => !isRender(r)); if (c) phase = c.key; tall = c ? c.key : on[0] ? on[0].key : null; }   // the sketch row is open at the start; if it is closed, the first row that shows
   const s0 = board.shots[0]; cur = { card: s0.cards[phase] || null, shot: s0.id };
   blank(); phaseUI(); layout(); wallDraw(); loadPad(); showResult(); loadMusic(); requestAnimationFrame(tick);
-  say(j.imported ? "Brought over from the first version of the board. The old files are not changed: this board keeps its own copies." : "");
+  say(j.imported ? "Brought over from the first version of the board. The old files are not changed: this board keeps its own copies." : first ? "A new film. Click its name at the top to save it under a name." : "");
 })();
