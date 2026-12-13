@@ -53,7 +53,7 @@ You don't need to install Python. Storyreel.zip brings its own.
 Steps:
 
 1. Download [Storyreel.zip](https://github.com/storyreel/storyreel/releases/latest/download/Storyreel.zip), the newest version, and unpack it anywhere.
-2. Double-click `start_board.bat`. The board opens at `http://127.0.0.1:8190` and asks for a name for your first film.
+2. Double-click **Storyreel** in the unpacked folder. The board opens with an untitled film: click its name at the top to save it under a name.
 3. In the board, open **Setup** (top right) and press **Install**. Setup fetches ComfyUI and the model files for "Complete drawings"; tick the other lines if you want them too. You can also download the files yourself: Setup lists them with their official links.
 4. Start ComfyUI with the **ComfyUI** button at the top of the board, and draw.
 
@@ -61,7 +61,7 @@ If you have the portable ComfyUI already, choose its folder in Setup before you 
 
 **Without a graphics card:** do steps 1 and 2, then click the **ComfyUI** button at the top of the board and choose **Cloud**. A rented card does the drawing, and the first 10 minutes are free. Or skip the download and open [board.storyreel.ch](https://board.storyreel.ch) in your browser.
 
-From a clone (`git clone https://github.com/storyreel/storyreel.git`) the board runs with ComfyUI's Python or with one installed on your computer.
+From a clone (`git clone https://github.com/storyreel/storyreel.git`) start the board with `start_board.bat`. It runs with ComfyUI's Python or with one installed on your computer.
 
 ## Where your film lives
 
@@ -71,7 +71,7 @@ A project is any folder you choose. The board keeps three things in it:
 - `music/`: the film's track, and the parts it was made from.
 - `shots/`: a folder per shot for each render row. Another program saves its pictures or clips there; the board only shows them.
 
-Copy the folder and you have a backup. Settings that belong to your computer (the ComfyUI folder, the projects you opened) are in `board_settings.json` beside the app, not in the project.
+Copy the folder and you have a backup. Settings that belong to your computer (the ComfyUI folder, the projects you opened) are in `board_settings.json` in the `app` folder, not in the project.
 
 ## The models
 

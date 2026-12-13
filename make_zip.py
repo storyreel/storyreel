@@ -1,25 +1,34 @@
 """Makes Storyreel.zip, the download for Windows.
 
     python make_zip.py            from the newest commit
-    python make_zip.py v1.0.0     from a tag, or any other commit
+    python make_zip.py v1.0.1     from a tag, or any other commit
 
-The ZIP holds two things. The board's files as they stand in that commit: never the files of this folder itself, so
-this computer's settings and keys cannot get in. And the folder "python": python.org's small Python for Windows,
-unchanged. With it start_board.bat finds a Python on a computer that has neither ComfyUI nor Python yet.
+The ZIP unpacks to one folder, Storyreel, with two things in it: Storyreel.exe, the program to start, and the folder
+"app" with everything else.
+
+"app" holds the board's files as they stand in that commit: never the files of this folder itself, so this computer's
+settings and keys cannot get in. And the folder "python": python.org's small Python for Windows, unchanged. With it
+start_board.bat finds a Python on a computer that has neither ComfyUI nor Python yet.
+
+Storyreel.exe is built here, from the folder "start" as it stands in that commit, with the C# compiler that is part
+of Windows. It runs start_board.bat in "app" without a console window (see start/Storyreel.cs).
 
 That Python is fetched from python.org once, checked against the checksum python.org gives for it, and kept in this
-computer's temporary folder for the next time. Needs git, and a Python from 3.8 on.
+computer's temporary folder for the next time. Needs Windows, git, and a Python from 3.8 on.
 """
 import hashlib
 import os
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.request
 import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOP = "Storyreel/"                           # the one folder the ZIP unpacks to
+APP = TOP + "app/"                           # everything in it but the program to start
+START = ("Storyreel.cs", "app.manifest", "storyreel.ico")   # what Storyreel.exe is built from, in the folder "start"
 # "Windows embeddable package (64-bit)" on https://www.python.org/downloads/release/python-31411/, with the size and
 # the SHA-256 checksum that page gives for it. For a newer Python change all three, then try the board with it.
 PYTHON = "https://www.python.org/ftp/python/3.14.11/python-3.14.11-embed-amd64.zip"
@@ -27,7 +36,7 @@ PYTHON_BYTES = 12663205
 PYTHON_SHA256 = "52b9775fe08eb7344068fb2ea161482cd78fdccbbe921603271cd60aaaec5964"
 # Files of this computer that a download must never hold. Git does not know them; this is the second lock.
 NEVER = ("board_settings.json", "cloud_test_settings.json", "cloud.json", "cloud_usage.json")
-NEEDED = ("start_board.bat", "board_server.py", "board.html", "python/python.exe")
+NEEDED = ("Storyreel.exe", "app/start_board.bat", "app/board_server.py", "app/board.html", "app/python/python.exe")
 
 
 def stop(text):
@@ -42,14 +51,15 @@ def sha256(path):
     return h.hexdigest()
 
 
-def git(*args):
+def git(*args, raw=False):
+    """What git answers, as text, or with raw as the bytes it gave (a file's content)."""
     try:
         r = subprocess.run(("git", "-C", HERE) + args, capture_output=True)
     except OSError:
         stop("git was not found.")
     if r.returncode:
         stop("git says: " + r.stderr.decode("utf-8", "replace").strip())
-    return r.stdout.decode("utf-8", "replace").strip()
+    return r.stdout if raw else r.stdout.decode("utf-8", "replace").strip()
 
 
 def python_package():
@@ -77,6 +87,29 @@ def python_package():
     return path
 
 
+def start_program(commit):
+    """Storyreel.exe, built from the folder "start" as it is in that commit. -> its bytes"""
+    if subprocess.run(("git", "-C", HERE, "cat-file", "-e", "%s:start/%s" % (commit, START[0])), capture_output=True).returncode:
+        stop('That commit has no folder "start" yet. Make its ZIP with the make_zip.py of that commit.')
+    net = os.path.join(os.environ.get("SystemRoot") or r"C:\Windows", "Microsoft.NET")
+    csc = next((p for p in (os.path.join(net, bits, "v4.0.30319", "csc.exe") for bits in ("Framework64", "Framework"))
+                if os.path.isfile(p)), None)
+    if not csc:
+        stop("The C# compiler that is part of Windows was not found (csc.exe in %s). Storyreel.exe is built with it." % net)
+    with tempfile.TemporaryDirectory(prefix="storyreel-start-") as d:
+        for name in START:
+            with open(os.path.join(d, name), "wb") as f:
+                f.write(git("show", "%s:start/%s" % (commit, name), raw=True))
+        r = subprocess.run((csc, "-nologo", "-codepage:65001", "-target:winexe", "-optimize+", "-platform:anycpu",
+                            "-win32icon:storyreel.ico", "-win32manifest:app.manifest", "-r:System.Windows.Forms.dll",
+                            "-r:System.Drawing.dll", "-out:Storyreel.exe", "Storyreel.cs"), cwd=d, capture_output=True)
+        built = os.path.join(d, "Storyreel.exe")
+        if r.returncode or not os.path.isfile(built):
+            stop("Storyreel.exe could not be built. The compiler says: " + (r.stdout + r.stderr).decode("utf-8", "replace").strip())
+        with open(built, "rb") as f:
+            return f.read()
+
+
 def add_python(z, package):
     """Puts every file of python.org's package into the folder python, as it is."""
     n = 0
@@ -87,7 +120,7 @@ def add_python(z, package):
                 stop("Python's package holds a file that would land outside its folder: " + info.filename)
             if info.is_dir():
                 continue
-            new = zipfile.ZipInfo(TOP + "python/" + name, info.date_time)
+            new = zipfile.ZipInfo(APP + "python/" + name, info.date_time)
             new.external_attr = info.external_attr
             z.writestr(new, src.read(info), zipfile.ZIP_DEFLATED, 9)
             n += 1
@@ -104,6 +137,9 @@ def check(path):
         outside = [n for n in names if not n.startswith(TOP)]
         if outside:
             stop("It would unpack outside its folder: " + ", ".join(outside[:5]))
+        top = sorted({n[len(TOP):].split("/", 1)[0] for n in names} - {""})
+        if top != ["Storyreel.exe", "app"]:   # whoever unpacks it sees what to start
+            stop("Its folder would hold more than Storyreel.exe and the folder app: " + ", ".join(top))
         missing = [n for n in NEEDED if TOP + n not in names]
         if missing:
             stop("Missing in it: " + ", ".join(missing))
@@ -121,12 +157,15 @@ def make(ref="HEAD", out=None):
     out = out or os.path.join(HERE, "Storyreel.zip")
     commit = git("rev-parse", "--verify", ref + "^{commit}")
     package = python_package()
+    exe = start_program(commit)
+    when = time.localtime(int(git("show", "-s", "--format=%ct", commit)))[:6]   # the commit's time, as the board's files get it
     part = out + ".part"
     try:
-        git("archive", "--format=zip", "-9", "--prefix=" + TOP, "-o", part, commit)
+        git("archive", "--format=zip", "-9", "--prefix=" + APP, "-o", part, commit)
         with zipfile.ZipFile(part, "a") as z:
             files = len([n for n in z.namelist() if not n.endswith("/")])
             pyfiles = add_python(z, package)
+            z.writestr(zipfile.ZipInfo(TOP + "Storyreel.exe", when), exe, zipfile.ZIP_DEFLATED, 9)
         check(part)
     except BaseException:
         if os.path.exists(part):
@@ -134,8 +173,9 @@ def make(ref="HEAD", out=None):
         raise
     os.replace(part, out)
     print("%s: %.1f MB" % (out, os.path.getsize(out) / 1e6))
-    print("  the board as in commit %s: %d files" % (commit[:7], files))
-    print("  Python %s from python.org: %d files" % (PYTHON.rsplit("/", 2)[1], pyfiles))
+    print("  Storyreel.exe, built from the folder start: %d bytes" % len(exe))
+    print("  in app, the board as in commit %s: %d files" % (commit[:7], files))
+    print("  in app, Python %s from python.org: %d files" % (PYTHON.rsplit("/", 2)[1], pyfiles))
     print("  sha256 " + sha256(out))
     if git("status", "--porcelain", "--untracked-files=no"):
         print("  This folder holds changes that are not committed. They are not in the ZIP.")

@@ -10,8 +10,11 @@
 *.webp binary
 *.mp4 binary
 *.webm binary
+*.ico binary
 
 # The tools that make the download are not part of it.
 .gitattributes export-ignore
 .gitignore export-ignore
 make_zip.py export-ignore
+# Nor is the source of Storyreel.exe: make_zip.py builds the program from it.
+/start export-ignore
