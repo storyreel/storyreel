@@ -1881,6 +1881,25 @@ def v2_take_remove(body):
     return {"removed": f}
 
 
+def music_file(raw, name):
+    """A music file the page was handed (an mp3 or a wav) -> the film's music folder, under a plain name."""
+    stem, ext = os.path.splitext(os.path.basename(urllib.parse.unquote(name).replace("\\", "/")))
+    ext = ext.lower()
+    if ext not in (".mp3", ".wav") or not raw or len(raw) > 200_000_000:
+        return {"error": "Choose an mp3 or a wav file, 200 MB at most."}
+    if ext == ".wav" and (raw[:4] != b"RIFF" or raw[8:12] != b"WAVE"):
+        return {"error": "This is not a wav file."}
+    stem = re.sub(r"[^A-Za-z0-9_-]+", "_", stem).strip("_")[:60] or "music"
+    if stem == "board2_song":                # the name the page joins the film's music under
+        stem += "_file"
+    os.makedirs(os.path.join(ROOT, "music"), exist_ok=True)
+    path = os.path.join(ROOT, "music", stem + ext)
+    with open(path + ".tmp", "wb") as f:
+        f.write(raw)
+    os.replace(path + ".tmp", path)
+    return {"file": "music/" + stem + ext, "music": music_list()}
+
+
 def save_song(body):
     """The joined track, made in the page from the chosen variations: a 16-bit WAV into the music folder."""
     raw = base64.b64decode(str(body.get("wav", "")).split(",", 1)[-1])
@@ -2190,6 +2209,8 @@ class Handler(BaseHTTPRequestHandler):
         """What a page asks about the open project -> the answer, or None if nothing is known by that name."""
         if self.path == "/api/v2/export_video":      # the one request that is not JSON: the recorded film itself
             return v2_video(raw, self.headers.get("X-Fps", ""))
+        if self.path == "/api/music_file":           # and a music file from the computer
+            return music_file(raw, self.headers.get("X-Name", ""))
         body = json.loads(raw)
         if self.path == "/api/v2/board":
             with V2LOCK:                     # checked and written in one step, so a save of the page itself never counts as a change from outside

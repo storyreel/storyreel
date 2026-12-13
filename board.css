@@ -65,6 +65,11 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 #ruler span { position: absolute; top: 0; font-size: 10.5px; color: var(--dim); white-space: nowrap; }
 #mrow { height: 40px; cursor: ew-resize; border-radius: 3px; overflow: hidden; }
 #wave { display: block; width: 100%; height: 100%; }
+#mload { position: absolute; left: 6px; top: 50%; transform: translateY(-50%); height: 24px; padding: 0 10px; border: 0; border-radius: 3px; background: var(--hover); color: var(--text); font-size: 12px; white-space: nowrap; cursor: pointer; }   /* on the music: a music file from this computer goes under the film */
+#mload:hover { background: var(--line); }
+#mload.has { left: auto; right: 6px; opacity: .55; }   /* with music under the film it waits at the end of the row */
+#mload.has:hover, #mload.has:focus-visible { opacity: 1; }
+html.b7 #mload { border-radius: 0; }
 #bcount { height: 14px; margin-top: -2px; }   /* inside a shot: the beats counted under the music; the one the playhead is in lights up */
 #bcount span { position: absolute; top: 0; padding-left: 4px; font-size: 10.5px; line-height: 14px; color: var(--off); font-variant-numeric: tabular-nums; }
 #bcount span.b1 { color: var(--mid); }

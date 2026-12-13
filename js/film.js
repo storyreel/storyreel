@@ -241,7 +241,7 @@ function drawWave() {
   }
   x.globalAlpha = 1;
   const dim = () => { const l = leads(); if (!l[0] && !l[1]) return; x.globalAlpha = 0.55; x.fillStyle = shade("--panel"); if (l[0]) x.fillRect(0, 0, Math.max(0, -v * pps), H); if (l[1]) { const a = Math.max(0, (total() - v) * pps); x.fillRect(a, 0, W - a, H); } x.globalAlpha = 1; };   // inside a shot: the bars before and after it, faint
-  if (!peaks) { dim(); x.fillStyle = shade("--mid"); x.font = "12px Segoe UI, sans-serif"; x.fillText(board.music ? "loading music…" : "no music chosen", 8, H / 2 + 4); return; }
+  if (!peaks) { dim(); x.fillStyle = shade("--mid"); x.font = "12px Segoe UI, sans-serif"; if (board.music) x.fillText("loading music…", 8, H / 2 + 4); return; }   // without music the row's button says what to do
   x.fillStyle = shade(story ? "--bar" : "--soft"); const per = peaks.length / musicDur;
   for (let px = 0; px < W; px++) {       // one solid wave, a column per pixel
     const tm = off + v + px / pps; if (tm >= musicDur) break;
@@ -253,6 +253,7 @@ function drawWave() {
 }
 async function loadMusic() {
   peaks = null; musicDur = 0; audio.removeAttribute("src");
+  { const b = $("mload"), has = !!board.music; b.classList.toggle("has", has); b.textContent = has ? "Load another…" : "Load music file…"; }
   if (!board.music) { drawWave(); return; }
   const url = "/file/" + board.music + "?v=" + Date.now(); audio.src = url; drawWave();
   try {
@@ -263,3 +264,27 @@ async function loadMusic() {
   } catch (e) { say("Could not read the music file.", "err"); }
   drawWave(); if (view === "music") mTimeline();
 }
+/* a music file from this computer: it is copied into the film's music folder and plays under the film as its finished track */
+$("mload").addEventListener("pointerdown", e => e.stopPropagation());   // not a drag of the playhead
+$("mload").onclick = () => {
+  if (!board) return; if (mbusy) return say("The music is still being worked on. Try again in a moment.");
+  const inp = el("input"); inp.type = "file"; inp.accept = ".mp3,.wav,audio/mpeg,audio/wav"; inp.style.display = "none"; document.body.append(inp);
+  inp.onchange = async () => {
+    const file = inp.files[0]; inp.remove(); if (!file) return;
+    if (!/\.(mp3|wav)$/i.test(file.name)) return say("Choose an mp3 or a wav file.", "err");
+    if (file.size > 200000000) return say("This music file is too large (200 MB at most).", "err");
+    if (mbusy) return say("The music is still being worked on. Try again in a moment.");
+    mbusy = true; say("Loading " + file.name + "…", "busy");
+    try {
+      try { await new OfflineAudioContext(1, 1, 44100).decodeAudioData(await file.arrayBuffer()); } catch (e) { return say("This file cannot be played here. Use another mp3 or wav.", "err"); }
+      let j; try { j = await (await fetch("/api/music_file", { method: "POST", headers: { "X-Name": encodeURIComponent(file.name), ...sent() }, body: file })).json(); } catch (e) { j = { error: "The board's server did not answer." }; }
+      if (j.error || !j.file) return say(!j.error || /not found|Decode/.test(j.error) ? "Start the board again: its server is older than this button." : j.error, "err");
+      tracks = j.music || tracks; remember(); held = null; board.music_base = j.file;
+      if (board.music === j.file) { mVer++; saveBoard(true); await loadMusic(); }   // the same name again: the new file is read
+      else { saveBoard(true); mbusy = false; await joinMusic(); }   // it plays as it is, with the film's endings laid over it if there are any
+      if (view === "music") musicPanel();
+      say(j.file.replace("music/", "") + " plays under the film.");
+    } finally { mbusy = false; }
+  };
+  inp.click();
+};
