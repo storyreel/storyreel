@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="/board.css">
 <script src="/js/look.js"></script>
 <script src="/js/alive.js"></script>
+<script src="/js/version.js"></script>
 <style>
   /* Setup wears the board's colours and style: board.css and look.js are the board's own, so the colours and the style
      chosen in the board show here too. Only Setup's own few shapes are in this sheet. Their names start with su-,
@@ -54,6 +55,10 @@
   .su-hand a { color: var(--mid); text-underline-offset: 3px; text-decoration-color: var(--edge); }
   .su-hand a:hover { color: var(--text); }
   .su-hand .lack code { color: var(--text); }
+  /* about: the version, the project's page, the source */
+  .su-about { gap: 18px; }
+  .su-about a { color: var(--mid); text-underline-offset: 3px; text-decoration-color: var(--edge); }
+  .su-about a:hover { color: var(--text); }
   /* the lines style: nothing is round, and a button that is not the main one stands between two thick lines */
   html.b7 .su-kv .v input, html.b7 .su-box, html.b7 .su-btn { border-radius: 0; }
   html.b7 .su-btn:not(.pri) { height: calc(28px + 2 * var(--th)); padding: 0 14px; border: 0; border-top: var(--th) solid var(--rule); border-bottom: var(--th) solid var(--rule); color: var(--mid); }
@@ -99,6 +104,11 @@
 
     <button class="txt more" id="handb" aria-expanded="false">Rather by hand? Show the files</button>
     <div class="su-hand" id="hand" hidden></div>
+
+    <div class="su-kv">
+      <span class="lbl">About</span><span class="v su-about"><span>Storyreel <span id="ver"></span></span><a href="https://storyreel.ch" target="_blank" rel="noopener">storyreel.ch</a><a href="https://github.com/storyreel/storyreel" target="_blank" rel="noopener">GitHub</a></span>
+      <p class="hint">Open source · AGPL-3.0</p>
+    </div>
   </div>
 </section>
 
@@ -265,6 +275,7 @@ $("start").onclick = async () => {
   try { show(await (await fetch("/api/setup")).json()); } catch (e) {}
 };
 $("handb").onclick = () => { hand = !hand; if (s) show(s); };
+$("ver").textContent = typeof VERSION === "string" ? VERSION : "";   // js/version.js
 load();
 </script>
 </body>

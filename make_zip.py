@@ -13,11 +13,15 @@ start_board.bat finds a Python on a computer that has neither ComfyUI nor Python
 Storyreel.exe is built here, from the folder "start" as it stands in that commit, with the C# compiler that is part
 of Windows. It runs start_board.bat in "app" without a console window (see start/Storyreel.cs).
 
+The version is written in js/version.js. The start program has to say the same number, and so does a version tag
+(v1.0.2) when the ZIP is made from one: otherwise no ZIP is made.
+
 That Python is fetched from python.org once, checked against the checksum python.org gives for it, and kept in this
 computer's temporary folder for the next time. Needs Windows, git, and a Python from 3.8 on.
 """
 import hashlib
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -85,6 +89,31 @@ def python_package():
         stop("The file from python.org is not the expected one: it has %d bytes and the sha256 %s." % (size, found))
     os.replace(part, path)
     return path
+
+
+def version(commit, ref):
+    """The board's version, as that commit has it in js/version.js. The start program and a version tag must say the same."""
+    def has(path):
+        return not subprocess.run(("git", "-C", HERE, "cat-file", "-e", "%s:%s" % (commit, path)), capture_output=True).returncode
+
+    def read(path):
+        return git("show", "%s:%s" % (commit, path), raw=True).decode("utf-8", "replace")
+
+    if not (has("js/version.js") and has("start/Storyreel.cs") and has("start/app.manifest")):
+        stop("That commit does not say its version in js/version.js yet. Make its ZIP with the make_zip.py of that commit.")
+    found = re.search(r'^const VERSION = "(\d+\.\d+\.\d+)";', read("js/version.js"), re.M)
+    if not found:
+        stop("js/version.js does not say the version as three numbers, like 1.0.2.")
+    v = found.group(1)
+    said = (("AssemblyVersion in start/Storyreel.cs", re.findall(r'AssemblyVersion\("([^"]*)"\)', read("start/Storyreel.cs"))),
+            ("AssemblyFileVersion in start/Storyreel.cs", re.findall(r'AssemblyFileVersion\("([^"]*)"\)', read("start/Storyreel.cs"))),
+            ("assemblyIdentity in start/app.manifest", re.findall(r'<assemblyIdentity version="([^"]*)"', read("start/app.manifest"))))
+    other = ["%s says %s" % (where, ", ".join(nums) or "nothing") for where, nums in said if nums != [v + ".0"]]
+    if other:
+        stop("The board is version %s (js/version.js), but %s. They have to say %s.0." % (v, "; ".join(other), v))
+    if re.fullmatch(r"v\d+\.\d+\.\d+", ref) and ref != "v" + v:
+        stop("The ZIP is asked for the tag %s, but the board in it says version %s (js/version.js)." % (ref, v))
+    return v
 
 
 def start_program(commit):
@@ -156,6 +185,7 @@ def check(path):
 def make(ref="HEAD", out=None):
     out = out or os.path.join(HERE, "Storyreel.zip")
     commit = git("rev-parse", "--verify", ref + "^{commit}")
+    ver = version(commit, ref)
     package = python_package()
     exe = start_program(commit)
     when = time.localtime(int(git("show", "-s", "--format=%ct", commit)))[:6]   # the commit's time, as the board's files get it
@@ -172,7 +202,7 @@ def make(ref="HEAD", out=None):
             os.remove(part)
         raise
     os.replace(part, out)
-    print("%s: %.1f MB" % (out, os.path.getsize(out) / 1e6))
+    print("%s: version %s, %.1f MB" % (out, ver, os.path.getsize(out) / 1e6))
     print("  Storyreel.exe, built from the folder start: %d bytes" % len(exe))
     print("  in app, the board as in commit %s: %d files" % (commit[:7], files))
     print("  in app, Python %s from python.org: %d files" % (PYTHON.rsplit("/", 2)[1], pyfiles))

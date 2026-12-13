@@ -172,9 +172,29 @@ function keyCard(p) {
     box.append(Object.assign(el("div", "lbl sub"), { textContent: name }));
     for (const [k, d] of rows) { const r = el("div", "krow"); r.append(keyCap(k), Object.assign(el("span", "d"), { textContent: d })); box.append(r); }
   });
-  cols.append(left, right); p.append(head, cols);
+  cols.append(left, right); p.append(head, cols, aboutFoot());
 }
 $("keysb").onclick = () => pop($("keysb"), keyCard);
+
+/* ---------- about: which version this is, and the way to the project's page and to the source ----------
+   A card behind the mark at the top, and the same as the last line of the keys card. Setup shows it on its page. */
+const VER = typeof VERSION === "string" ? VERSION : "";   // js/version.js
+const ABOUT = [["storyreel.ch", "https://storyreel.ch", "the project's page"], ["GitHub", "https://github.com/storyreel/storyreel", "source code, questions"]];
+const aboutLink = (name, url) => Object.assign(el("a"), { textContent: name, href: url, target: "_blank", rel: "noopener" });   // in a window of its own: the film stays open
+function aboutCard(p) {
+  p.classList.add("about"); p.setAttribute("role", "dialog"); p.setAttribute("aria-label", "About Storyreel");
+  const head = el("div", "ahead");
+  head.append(Object.assign(el("span", "anm"), { textContent: "Storyreel" }), Object.assign(el("span", "dimtxt"), { textContent: VER }));
+  p.append(head);
+  for (const [name, url, what] of ABOUT) { const a = aboutLink(name, url); a.className = "txt"; a.append(Object.assign(el("span", "mst"), { textContent: what })); p.append(a); }
+  p.append(Object.assign(el("div", "dimtxt afoot"), { textContent: "Open source · AGPL-3.0" }));
+}
+function aboutFoot() {
+  const f = el("div", "kfoot"); f.append(("Storyreel " + VER).trim());
+  for (const [name, url] of ABOUT) f.append(" · ", aboutLink(name, url));
+  return f;
+}
+if ($("aboutb")) $("aboutb").onclick = () => pop($("aboutb"), aboutCard);
 
 /* ---------- the thin lines between the parts can be dragged ---------- */
 const cols = [1, 1.2, 1], zcols = [0.75, 2.1, 0.75];   // the widths of the three windows: in the film, and inside a shot, where the drawing is big
