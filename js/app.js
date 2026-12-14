@@ -368,7 +368,10 @@ function openTime() {                      // the drawing time on this board's k
   };
   use.onclick = go; field.onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); go(); } }; field.oninput = () => { err.hidden = true; };
   row.append(field, use);
-  box.append(head, frame, note, krow, row, err); veil.onclick = closeTime;
+  const help = el("div", "dimtxt khelp"), mail = el("a");   // said where the time stands: the minutes are on the key, and the way back when bought minutes are missing (a browser that forgot its key, a new download)
+  mail.href = "mailto:hello@storyreel.ch"; mail.textContent = "hello@storyreel.ch";
+  help.append("Your minutes are on this key. Keep a copy of it. Minutes you bought are missing? Write to ", mail, " with your receipt.");
+  box.append(head, frame, note, krow, row, err, help); veil.onclick = closeTime;
   document.body.append(veil, box);
   const W = timeWin = { box, veil, frame, note, origin: new URL(cloudBuy).origin };
   W.wait = setTimeout(() => {              // the cloud's page did not come: it can still open in a tab

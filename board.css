@@ -463,6 +463,8 @@ span.mname { color: var(--dim); }
 #timewin .krow:not(.use) { padding-top: 10px; border-top: 1px solid var(--line); }
 #timewin .krow code { color: var(--text); font-size: 12.5px; letter-spacing: .02em; }
 #timewin .krow .sp { flex: 1; }
+#timewin .khelp { line-height: 1.45; }   /* under the key: keep it, and where to write when bought minutes are missing */
+#timewin .khelp a { color: var(--mid); text-underline-offset: 3px; text-decoration-color: var(--edge); } #timewin .khelp a:hover { color: var(--text); }
 .pop .cline { display: flex; align-items: center; gap: 2px; }   /* the ComfyUI menu's cloud line: Switch Cloud On, and Drawing time with its hours beside it */
 .pop .cline > button.txt:first-child { flex: 1; }
 .pop button.tline { flex: none; gap: 10px; }
