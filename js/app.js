@@ -211,12 +211,34 @@ function lineDrag(node, start, move, end) {
     node.addEventListener("pointermove", mv); node.addEventListener("pointerup", up); node.addEventListener("pointercancel", up);
   });
 }
-const widths = () => [$("wmovie"), $("wdraw"), $("wres")].map(s => s.getBoundingClientRect().width);
+const widths = () => {                  // the three windows' widths; with two windows the Film window keeps its share of the room, for when it opens again
+  const w = [$("wmovie"), $("wdraw"), $("wres")].map(s => s.getBoundingClientRect().width), c = colsNow();
+  if (twoWin()) w[0] = c[0] * (w[1] + w[2]) / (c[1] + c[2]);
+  return w;
+};
 function colLine(node, a, b) {           // the line between window a and window b
   lineDrag(node, widths, (w, dx) => { const c = colsNow(), d = clamp(dx, Math.min(0, 230 - w[a]), Math.max(0, w[b] - 230)); c.splice(0, 3, ...w); c[a] = w[a] + d; c[b] = w[b] - d; applyCols(); },
     () => localStorage.setItem(zoom ? "b2ColsShot" : "b2Cols", JSON.stringify(colsNow())));   // an opened shot keeps widths of its own
 }
 colLine($("vdiv1"), 0, 1); colLine($("mid"), 1, 2);
+/* two windows or three: with two, the Film window is a tab on the Sketch window, so Sketch and Result get its room.
+   On an iPad or a small screen it starts with two; the toggle's choice is kept in this browser as b2Windows.
+   A phone has its own layout, with the Film window as it is. */
+const twoWin = () => $("work").classList.contains("two") && !document.documentElement.classList.contains("phone");
+function filmPlace() {                   // the film's picture and its time lie in the Film window, or under the Sketch window's Film tab
+  const two = twoWin(), mv = $("mview"), lab = $("mlabel");
+  if (two && mv.parentNode !== $("dmain")) { $("desc").after(mv); $("dnote").after(lab); }
+  if (!two && mv.parentNode !== $("wmovie")) { $("wmovie").append(mv); $("wmovie").querySelector(".whead").append(lab); mv.hidden = false; }
+  $("tfilm").hidden = !two; showTab(!$("desc").hidden, two && filmTab);
+}
+function windows(three, keep) {
+  $("work").classList.toggle("two", !three); $("threeb").setAttribute("aria-pressed", String(three));
+  if (keep) localStorage.setItem("b2Windows", three ? "3" : "2");
+  filmPlace();
+}
+windows(localStorage.getItem("b2Windows") ? localStorage.getItem("b2Windows") === "3" : !matchMedia("(max-width: 1400px)").matches);
+$("threeb").onclick = () => windows($("work").classList.contains("two"), true);
+PHONE.addEventListener("change", filmPlace);
 const rowH = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--rowh")) || 112;
 if (+localStorage.getItem("b2RowH")) document.documentElement.style.setProperty("--rowh", clamp(+localStorage.getItem("b2RowH"), 64, 320) + "px");
 lineDrag($("hdiv"), rowH, (h, dx, dy) => document.documentElement.style.setProperty("--rowh", clamp(h + dy, 64, 320) + "px"), () => localStorage.setItem("b2RowH", String(rowH())));

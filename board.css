@@ -132,6 +132,16 @@ html.b7 #mload { border-radius: 0; }
 #work { display: grid; grid-template-columns: minmax(0, var(--c1, 1fr)) 1px minmax(0, var(--c2, 1.2fr)) 64px minmax(0, var(--c3, 1fr)); align-items: stretch; }
 #work > section { min-width: 0; padding: 14px 16px 18px; display: flex; flex-direction: column; gap: 8px; }
 #work > section#wdraw { flex-direction: row; gap: 10px; align-items: flex-start; }
+/* two windows or three (the toggle at the right of the Sketch window's head, js/app.js): with two, the Film window
+   is a tab on the Sketch window, and its picture and its time move there. On an iPad or a small screen it starts with two. */
+html:not(.phone) #work.two { grid-template-columns: minmax(0, var(--c2, 1.2fr)) 64px minmax(0, var(--c3, 1fr)); }
+html:not(.phone) #work.two > :is(#wmovie, #vdiv1) { display: none; }
+#dmain #mlabel, #work.ftab #dnote { display: none; }
+#work.ftab #dmain #mlabel { display: block; margin-right: 8px; }
+#threeb { width: 40px; height: 26px; border-radius: 3px; }
+#threeb[aria-pressed="true"] { color: var(--acc); background: var(--hover); }
+html.b7 #threeb { height: calc(26px - var(--th)); border-radius: 0; }
+html.b7 #threeb[aria-pressed="true"] { background: var(--dark); }
 .whead { display: flex; align-items: center; gap: 2px; height: 26px; min-width: 0; }
 .whead .dimtxt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #rsteps { display: inline-flex; align-items: center; margin-left: 6px; }   /* the Result's last pictures: back, which one of how many, forward */
@@ -586,9 +596,9 @@ html.b7 .vdiv, html.b7 #mid, html.b7 #mid .cap { background: none; }   /* the wi
 html.b7 .vdiv span { opacity: 0; }
 html.b7 .view, html.b7 .corner .ic, html.b7 #tools .ic, html.b7 #tools .ring, html.b7 #sw button, html.b7 #chips i, html.b7 #desc input, html.b7 #desc textarea, html.b7 #descb { border-radius: 0; }
 html.b7 #work .whead { position: relative; }
-html.b7 #work .whead:has(+ .view:not([hidden]))::before, html.b7 #work .whead:has(+ .view:not([hidden]))::after { content: ""; position: absolute; left: 0; right: 0; pointer-events: none; }
-html.b7 #work .whead:has(+ .view:not([hidden]))::before { bottom: -6px; border-top: var(--rth) solid var(--rule); }   /* the line above the picture, with 2 px of air as in a row: the picture begins 8 px under its head */
-html.b7 #work .whead:has(+ .view:not([hidden]))::after { top: calc(100% + 8px); aspect-ratio: 16 / 9; box-sizing: content-box; padding-bottom: 2px; border-bottom: var(--rth) solid var(--rule); }   /* the line below it: a box as large as the picture, with 2 px of air and the line under it */
+html.b7 #work .whead:has(~ .view:not([hidden]))::before, html.b7 #work .whead:has(~ .view:not([hidden]))::after { content: ""; position: absolute; left: 0; right: 0; pointer-events: none; }
+html.b7 #work .whead:has(~ .view:not([hidden]))::before { bottom: -6px; border-top: var(--rth) solid var(--rule); }   /* the line above the picture, with 2 px of air as in a row: the picture begins 8 px under its head */
+html.b7 #work .whead:has(~ .view:not([hidden]))::after { top: calc(100% + 8px); aspect-ratio: 16 / 9; box-sizing: content-box; padding-bottom: 2px; border-bottom: var(--rth) solid var(--rule); }   /* the line below it: a box as large as the picture, with 2 px of air and the line under it */
 html.b7 #work .whead > * { margin-top: calc(-1 * var(--th)); }   /* the tabs' strip ends with the head and stands up into the room above it, so the picture stays where it was; the words in the three heads go up with it and stay on one line */
 html.b7 .whead .tab { height: calc(26px - var(--th)); border-radius: 0; }
 html.b7 .whead .tab:hover { background: var(--hover); }
@@ -650,6 +660,7 @@ html.phone #status.err #say { min-height: 0; padding: 0; background: none; }
 /* the windows: each alone, as wide as the screen, its picture from edge to edge. Nothing is resized by dragging */
 html.phone #panel { display: flex; flex-direction: column; }
 html.phone .vdiv { display: none; }
+html.phone #threeb { display: none; }   /* a phone shows one window at a time: no two or three (the rules for two are html:not(.phone)) */
 html.phone #hdiv { cursor: default; pointer-events: none; }
 html.phone #hdiv span { display: none; }   /* no grip: it is not dragged */
 html.phone #work { display: flex; flex-direction: column; }

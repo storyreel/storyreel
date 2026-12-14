@@ -175,8 +175,16 @@ $("moreb").onclick = () => pop($("moreb"), p => {
   p.append(b);
   const n = el("span", "dimtxt"); n.textContent = "Reference picture and camera move come later."; p.append(n);
 });
-function showTab(desc) { $("padwrap").hidden = desc; $("desc").hidden = !desc; $("tdraw").classList.toggle("on", !desc); $("tdesc").classList.toggle("on", desc); }
+let filmTab = false;                     // the Film tab is shown: only with two windows, where the film's picture lies in the Sketch window (filmPlace in app.js)
+function showTab(desc, film) {
+  filmTab = !!film && !$("tfilm").hidden; if (filmTab) desc = false;
+  $("padwrap").hidden = desc || filmTab; $("desc").hidden = !desc; $("tdraw").classList.toggle("on", !desc && !filmTab); $("tdesc").classList.toggle("on", desc);
+  $("tfilm").classList.toggle("on", filmTab); $("work").classList.toggle("ftab", filmTab);
+  if ($("mview").parentNode === $("dmain")) $("mview").hidden = !filmTab;
+}
 $("tdraw").onclick = () => showTab(false); $("tdesc").onclick = () => { showTab(true); if (!$("text").disabled) $("text").focus(); };
+$("tfilm").onclick = () => showTab(false, true);
+$("tools").addEventListener("click", () => { if (filmTab) showTab(false); });   // a tool is picked: back to the sketch
 
 /* ---------- description: of the shot while a card is in the movie, of the sketch itself while it lies on the wall ---------- */
 const curText = () => { const s = curShot(), c = curCard(); return s ? s.text || "" : c ? c.text || "" : ""; };
