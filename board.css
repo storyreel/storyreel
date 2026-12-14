@@ -603,3 +603,183 @@ html.b7 #mid .ring.on { background: var(--dark); }   /* Live is on: a little dar
 html.b7 .note, html.b7 .note > img, html.b7 #bin .cnt, html.b7 #ghost { border-radius: 0; }
 html.b7 .note.sel { box-shadow: 0 1px 4px #00000059; }   /* the selected sheet: a copper line above and below it, like the selected shot */
 html.b7 .note.sel::before { content: ""; position: absolute; left: 0; right: 0; top: -4px; bottom: -4px; border-top: 2px solid var(--acc); border-bottom: 2px solid var(--acc); pointer-events: none; }
+/* ---------- The phone: a layer over both looks, on a narrow screen ----------
+   A phone held upright shows one window at a time, and a bar at the bottom goes between them: Film (the Film window
+   over the film's rows), Sketch (the Result over your sketch) and Script. The wall is a computer's: a phone shows none
+   of it. html.phone is on while the board's page is narrow (js/look.js; only board.html names a tab in its html tag,
+   so Setup never gets it), and the bar says which window shows (js/phone.js, html[data-tab]). None of it reaches a
+   wide screen: search for phone to find all of it. */
+#pbar, #pstrip, #rkeep, #pshot, #pmore, #pstabs { display: none; }   /* the bar, the film as a strip, the Result's button, the frame's name in the top bar, ⋯ and the Script's tabs: a phone's */
+html.phone { touch-action: manipulation; }   /* two quick taps are two taps: the page is not zoomed in by them. Two fingers still zoom */
+html.phone body { padding-bottom: calc(58px + env(safe-area-inset-bottom, 0px)); }   /* room for the bar */
+html.phone #pbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; display: flex; height: calc(58px + env(safe-area-inset-bottom, 0px)); padding-bottom: env(safe-area-inset-bottom, 0px); background: var(--bg); box-shadow: 0 -1px 0 var(--line); }
+html.phone #pbar button { flex: 1 1 0; min-width: 0; padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--mid); font-size: 13px; font-weight: 500; }
+html.phone #pbar button.on { background: var(--hover); color: var(--text); }
+html.phone.b7 #pbar { box-shadow: none; border-top: var(--th) solid var(--rule); }   /* the lines look: the bar stands between two thick lines; the window that shows is a little darker, its word in copper */
+html.phone.b7 #pbar button { border-bottom: var(--th) solid var(--rule); }
+html.phone.b7 #pbar button.on { background: var(--dark); color: var(--acc); }
+/* the top bar: one line. The views are in the bar at the bottom; fullscreen and the keys are a computer's, and the rest
+   of its buttons stand behind ⋯ (js/phone.js). On Sketch it names the frame you draw on where the film's name stands:
+   a long name is cut short, its time first */
+html.phone #top { flex-wrap: nowrap; gap: 6px; min-height: 52px; padding: 0 12px; }
+html.phone #tabs, html.phone #top .grp > :not(#pmore) { display: none; }
+html.phone #pmore { display: inline-flex; }
+html.phone #proj { flex: 0 1 auto; min-width: 0; margin-left: -4px; padding: 0 6px; }
+html.phone #projname { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+html.phone #top[data-shot] :is(#proj, #saved) { display: none; }
+html.phone #top[data-shot] #pshot { display: block; flex: 0 1 auto; min-width: 0; margin-left: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html.phone #pshot .pn { font-weight: 500; }
+html.phone #pshot .pt { margin-left: 4px; color: var(--dim); font-size: 12px; font-variant-numeric: tabular-nums; }
+html.phone #eng { flex: none; padding: 0 4px; }
+html.phone #top .grp { flex: none; padding: 0; }
+html.phone .pop.pmenu { gap: 2px; min-width: 200px; padding: 6px; }   /* ⋯: take back, export, colours and style, Setup */
+html.phone .pop.pmenu .txt { width: 100%; height: 40px; justify-content: flex-start; border-radius: 4px; color: var(--text); text-decoration: none; }
+html.phone .pop.pmenu .txt[disabled] { color: var(--off); cursor: default; }
+html.phone .pop.pmenu .txt[disabled]:hover { background: none; }
+html.phone .pop.pmenu hr { width: auto; height: 1px; margin: 4px; border: 0; background: var(--edge); }
+html.phone .pop.pscroll { overflow-y: auto; overscroll-behavior: contain; }   /* a menu taller than the screen scrolls, its lines as tall as ever */
+html.phone .pop.pscroll > * { flex: none; }
+/* what the board says floats over the bar at the bottom: the top bar has no room for it */
+html.phone #status { position: fixed; left: 0; right: 0; bottom: calc(66px + env(safe-area-inset-bottom, 0px)); z-index: 41; width: fit-content; max-width: calc(100% - 24px); margin: 0 auto; justify-content: center; pointer-events: none; }
+html.phone #status:has(#msg:not(:empty)) { padding: 7px 12px; background: var(--pop); color: var(--text); box-shadow: 0 6px 18px #00000080; pointer-events: auto; }
+html.phone #status:has(#say.fade) { opacity: 0; transition: opacity .9s; }   /* the box fades with its words, and a new message stands at once */
+html.phone:not(.b7) #status { border-radius: 6px; }
+html.phone #msg { white-space: normal; }
+html.phone #status.err { background: var(--hotbg); }
+html.phone #status.err #say { min-height: 0; padding: 0; background: none; }
+/* the windows: each alone, as wide as the screen, its picture from edge to edge. Nothing is resized by dragging */
+html.phone #panel { display: flex; flex-direction: column; }
+html.phone .vdiv { display: none; }
+html.phone #hdiv { cursor: default; pointer-events: none; }
+html.phone #hdiv span { display: none; }   /* no grip: it is not dragged */
+html.phone #work { display: flex; flex-direction: column; }
+html.phone #work > section { padding: 10px 0 12px; }
+html.phone #work .whead, html.phone #desc { padding-left: 12px; padding-right: 12px; }
+html.phone .view { border-radius: 0; }
+html.phone #movie { padding: 10px 12px 12px; }
+html.phone #wall { display: none; }   /* what is drawn on a phone goes into the film; the sheets that are not in it wait on a computer's wall */
+/* Film: the Film window, and under it the film in time, in this order: play and the clock, the seconds, the music, the
+   rows, the bar that moves along, then how much of the film shows and what a cut snaps to. The names' column is
+   narrower (--lbl: the playhead starts after it, js/film.js). A slide over the rows moves along the film (js/phone.js).
+   Left to a computer: carrying a shot away, dragging a cut, a frame once more, a new row, a row's height. A phone has
+   no Ctrl+Z that takes a wrong drop back */
+html.phone[data-tab="film"] :is(#wdraw, #mid, #wres) { display: none; }
+html.phone[data-tab="film"] #work { order: 1; }
+html.phone[data-tab="film"] #hdiv { order: 2; }
+html.phone[data-tab="film"] #movie { order: 3; }
+html.phone #movie { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 8px; }
+html.phone #mbar { display: contents; }
+html.phone #tl { order: 2; flex: 0 0 100%; --lbl: 60px; grid-template-columns: 50px minmax(0, 1fr); -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+html.phone #mbar > .grp:has(#zfit), html.phone #mbar > .grp:has(#snap), html.phone :is(#zout, #zfit, #zin, #snap) { order: 3; }   /* a group is a box only in the lines look: in the round look its buttons are placed themselves */
+html.phone #mbar > .grp:has(#snap), html.phone #snap { margin-left: auto; }
+html.phone #tl.inshot .rname:not(.cur), html.phone .rl, html.phone .rname { padding-left: 0; padding-right: 0; }
+html.phone .rname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html.phone #tl.near .trk { overflow-x: clip; }   /* the frames past the seconds that show are cut off without making the page wider: a phone zooms out for that. The round look cut them off by a clip-path, which does not */
+html.phone #tl .trk { touch-action: pan-y; }   /* a slide to the side is the board's: the playhead on the seconds and the music, along the film on the rows and the bar. Up and down, the page still scrolls */
+html.phone #vbar::before { content: ""; position: absolute; left: 0; right: 0; top: -8px; bottom: -8px; }   /* a finger's height to take the bar by */
+html.phone .cut { pointer-events: none; }
+html.phone .cut .bl.on { pointer-events: auto; }   /* a blend that is there can still be changed */
+html.phone .cell .dup, html.phone .rdiv, html.phone #rowadd, html.phone #rowadd + span { display: none; }
+/* The film as a strip: on Sketch the film's rows are out of sight, so the frames of the row that is drawn in stand at
+   the top, all the same size, to pick the one to draw on (js/phone.js). It slides sideways under the finger. A frame
+   with no picture in this row yet shows its sketch, pale */
+html.phone[data-tab="sketch"] #pstrip:has(+ #panel:not([hidden])) { display: flex; }
+html.phone #pstrip { position: relative; gap: 4px; padding: 10px 12px; overflow: auto hidden; background: var(--panel); box-shadow: 0 -1px 0 var(--line) inset; scrollbar-width: none; touch-action: pan-x; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+html.phone #pstrip::-webkit-scrollbar { display: none; }
+html.phone .pf { position: relative; flex: none; width: 107px; height: 60px; padding: 0; border: 0; border-radius: 4px; background: var(--cell) center / cover no-repeat; }
+html.phone .pf.empty { background: repeating-linear-gradient(135deg, var(--hatch) 0 6px, var(--cell) 6px 12px); }
+html.phone .pf.pale::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: var(--cell); opacity: .72; }
+html.phone .pf.sel { box-shadow: 0 0 0 1.5px var(--well), 0 0 0 3px var(--acc); z-index: 1; }
+html.phone.b7 #pstrip { gap: 2px; box-shadow: none; border-top: var(--th) solid var(--rule); }   /* the lines look: a row of the film, its thin lines above and below the frames, and in copper along the picked one */
+html.phone.b7 .pf { border-radius: 0; }
+html.phone.b7 .pf::before { content: ""; position: absolute; left: -1px; right: -1px; top: -3px; bottom: -3px; border-top: var(--rth) solid var(--rule); border-bottom: var(--rth) solid var(--rule); pointer-events: none; }
+html.phone.b7 .pf.sel { box-shadow: none; }
+html.phone.b7 .pf.sel::before { left: 0; right: 0; border-top: 2px solid var(--acc); border-bottom: 2px solid var(--acc); }
+/* Sketch: the film as a strip, the Result, then one bar (the sketch or its description, the model, Live) over your
+   sketch, and the tools under it. The Result's picture is not dragged here: the button in its head puts it into the
+   frame the strip marks */
+html.phone[data-tab="sketch"] :is(#movie, #hdiv, #wmovie) { display: none; }
+html.phone[data-tab="sketch"] #wres { order: 1; }
+html.phone[data-tab="sketch"] #mid { order: 2; }
+html.phone[data-tab="sketch"] #wdraw { order: 3; }
+html.phone :is(#wres, #dmain) > .whead { height: 34px; }   /* the two heads with buttons in them: a finger's height */
+html.phone .whead .tab { height: calc(34px - var(--th, 2px)); padding: 0 14px; }
+html.phone #tdraw { max-width: 104px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }   /* a colour row's own name can be long */
+html.phone #rsteps .ic { width: 30px; height: 30px; }
+html.phone #rkeep { display: inline-flex; min-width: 0; height: 32px; margin-left: 8px; padding: 0 14px; background: var(--hover); color: var(--text); }
+html.phone #rkeep > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }   /* "Into" and the frame's name: a long name is cut short */
+html.phone.b7 #rkeep { height: calc(34px + var(--th)); border-top: var(--th) solid var(--rule); border-bottom: var(--th) solid var(--rule); border-radius: 0; background: none; }
+html.phone.b7 #rkeep:active { background: var(--dark); }
+html.phone .corner .ic { width: 40px; height: 40px; }
+/* Live and the model have no room of their own: they stand at the right end of the sketch's head, which follows them.
+   Live is its dot and its word as one button: the button lies under the word and is as large as both */
+html.phone #mid { position: relative; z-index: 2; flex-direction: row; justify-content: flex-end; align-items: flex-start; gap: 6px; height: 0; padding: 0 12px; background: none; cursor: default; pointer-events: none; }
+html.phone #mid button { pointer-events: auto; }
+html.phone #mid > div { position: relative; flex: none; flex-direction: row; gap: 0; height: calc(34px + var(--th, 0px)); margin-top: calc(10px - var(--th, 0px)); }   /* 10 px: the room above the sketch's head. In the lines look they stand up into it, as the tabs do */
+html.phone #mid > div:has(#live) { order: 2; padding: 0 14px 0 32px; }
+html.phone #mid .ring { height: 100%; }
+html.phone #mid #live { position: absolute; inset: 0; width: auto; justify-content: flex-start; padding-left: 12px; border-radius: 999px; }
+html.phone.b7 #mid #live { border-radius: 0; }
+html.phone.b7 #mid #modelb { width: 44px; }
+html.phone #mid .cap { position: relative; padding: 0; background: none; font-size: 13px; line-height: 1; color: var(--mid); white-space: nowrap; pointer-events: none; }
+html.phone #mid #live.on + .cap { color: var(--text); }
+html.phone #modelcap { display: none; }   /* what the model makes stands in its menu */
+html.phone #work > section#wdraw { flex-direction: column; align-items: stretch; gap: 8px; }
+html.phone #dmain { flex: none; }
+html.phone #dmain > .whead { flex-wrap: wrap; height: auto; min-height: 34px; row-gap: 6px; }
+html.phone #work #dnote { order: 9; flex: 0 0 100%; margin-top: 0; white-space: normal; }   /* what there is to say about the sheet: on a line of its own under the bar */
+html.phone #dnote:empty { display: none; }
+html.phone #desc :is(input, textarea), html.phone .pop :is(input[type=text], input[type=number], textarea, select) { font-size: 16px; }   /* smaller, and an iPhone zooms the page in as soon as one is tapped */
+html.phone #tools { order: 2; flex-direction: row; flex-wrap: wrap; gap: 6px 4px; padding: 0 8px; }
+html.phone #tools .ic, html.phone #tools .ring { width: 40px; height: 40px; }
+html.phone #tools hr { width: 1px; height: 18px; margin: 0 4px; }
+html.phone #sw { order: 9; flex: 0 0 100%; flex-direction: row; gap: 10px; padding: 2px 8px 4px; }   /* the colours to paint with: a line of their own under the tools */
+html.phone #sw button { width: 26px; height: 26px; }
+@media (max-width: 340px) {   /* the narrowest phones: the bar over the sketch has no room to spare */
+  html.phone .whead .tab { padding: 0 10px; }
+  html.phone #mid #live.warming + .cap { display: none; }   /* while Live initializes its dot pulses: the word would stand on the tabs */
+  html.phone #mid > div:has(#live.warming) { padding: 0 0 0 36px; }
+  html.phone #rnote { display: none; }   /* "not kept": the button beside it says as much */
+}
+/* Script: the story, the cast and the looks one at a time. Their tabs stand in the head of the one that shows
+   (js/phone.js moves them there), the story's count at the right. A shot is a line: its picture at the left opens it on
+   Sketch, its words beside it. The shot, name or look you last wrote in shows its Add or its ×, as the one under the
+   pointer does on a computer. Every field is 16 px: smaller, and an iPhone zooms the page in when one is tapped */
+html.phone #vscript { display: block; padding: 0 0 24px; }
+html.phone #vscript .sbox { border-radius: 0; box-shadow: none; }
+html.phone #sside { display: block; max-width: none; }
+html.phone #vscript[data-stab="story"] #sside, html.phone #vscript:is([data-stab="cast"], [data-stab="looks"]) #story { display: none; }
+html.phone #vscript[data-stab="cast"] .sbox:has(#looklist), html.phone #vscript[data-stab="looks"] .sbox:has(#castlist) { display: none; }
+html.phone #pstabs { display: inline-flex; flex: none; }
+html.phone #pstabs .tab { height: calc(34px - var(--th, 2px)); padding: 0 14px; }
+html.phone.b7 #pstabs .tab { border-radius: 0; }
+html.phone.b7 #pstabs .tab:hover { background: var(--hover); }
+html.phone.b7 #pstabs .tab.on { background: var(--dark); color: var(--acc); }
+html.phone #vscript .shead2 { flex-wrap: wrap; gap: 0 10px; min-height: 56px; padding: 0 12px; border-radius: 0; }
+html.phone #sside .sbox { padding: 0 12px 12px; }
+html.phone #sside .shead2 { padding: 0; }
+html.phone #vscript .shead2 > .lbl, html.phone #story .shead2 > .sp { display: none; }   /* the tab says which it is */
+html.phone #scount { margin-left: auto; }
+html.phone #sstat:not(:empty) { order: 9; flex: 0 0 100%; padding-bottom: 8px; white-space: normal; }   /* what was refused: on a line of its own under the tabs */
+html.phone .sshot { grid-template-columns: 96px minmax(0, 1fr); column-gap: 12px; row-gap: 0; padding: 12px; }
+html.phone .sshot .th { max-width: none; }
+html.phone .sshot .sopen { display: none; }   /* the picture opens the shot */
+html.phone .sshot.pon { background: color-mix(in srgb, var(--hover) 50%, var(--panel)); }
+html.phone .sshot.pon .sadd, html.phone :is(.crow, .lrow).pon .xbtn { visibility: visible; }
+html.phone .sbody { gap: 4px; }
+html.phone .shd { min-height: 0; gap: 8px; }
+html.phone .sadd { height: 34px; margin: -6px -8px -6px 0; padding: 0 8px; }
+html.phone :is(.sname, .edit, .lname, .cname) { font-size: 16px; }
+html.phone .story { font-size: 16px; line-height: 1.5; }
+html.phone .edit { line-height: 24px; }
+html.phone .srow { flex-direction: column; align-items: stretch; gap: 0; }   /* a row's name over its words */
+html.phone .rlab { flex: none; line-height: 20px; }
+html.phone #snext { min-height: 3em; field-sizing: content; }   /* "Write the next shot here …" runs over two lines or three */
+html.phone .crow { grid-template-columns: minmax(0, 1fr) auto; row-gap: 4px; padding: 8px 0; }   /* a name on its line with its × at the right, how it looks under it */
+html.phone .crow .cname { grid-area: 1 / 1; justify-self: start; width: auto; min-width: 10ch; max-width: 100%; height: 30px; }
+html.phone .crow .edit { grid-area: 2 / 1 / 3 / 3; }
+html.phone .crow .xbtn { grid-area: 1 / 2; }
+html.phone .xbtn { width: 34px; height: 34px; }
+html.phone .lrow .edit { line-height: 22px; }
+html.phone .lrow .edit.long:not(:focus) { max-height: 44px; }
+html.phone .pop.smenu button.txt { height: 40px; }   /* the Add menu: a finger's height */

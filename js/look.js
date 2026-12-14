@@ -30,3 +30,5 @@ const B2C = (() => {
 { const k = localStorage.getItem("b2Colours"), o = k ? B2C.own().find(s => s.key === k) : null;   // Paper, or a set of your own; a choice that is no longer there falls back to Charcoal and copper
   if (k === "paper" || o) { document.documentElement.dataset.colours = k; if (o) B2C.apply(o.c); } }
 if (localStorage.getItem("b2Look") !== "round") document.documentElement.classList.add("b7");   // the lines look; "round" is the look as it was before
+const PHONE = matchMedia("(max-width: 600px)");   // a narrow screen, a phone held upright: the board then shows one window at a time (html.phone in board.css, js/phone.js)
+if (PHONE.matches && document.documentElement.dataset.tab) document.documentElement.classList.add("phone");   // only a page that names a tab in its html tag has that layout: the board, not Setup

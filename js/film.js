@@ -84,7 +84,8 @@ function layout() {
 }
 function rule() {                        // the seconds over the track; inside a shot it still counts the film's seconds
   const ru = $("ruler"), sp = vspan(), v = vstart(), off = zoomAt(); ru.textContent = "";
-  const step = [0.04, 0.1, 0.2, 0.5, 1, 2, 4, 5, 10, 20, 30, 60, 120, 300, 600, 1200].find(s => sp / s <= 14) || 1800;
+  const most = PHONE.matches ? Math.max(2, Math.floor(ru.clientWidth / 48)) : 14;   // how many marks: a phone's track is short, and its marks would run into each other
+  const step = [0.04, 0.1, 0.2, 0.5, 1, 2, 4, 5, 10, 20, 30, 60, 120, 300, 600, 1200].find(s => sp / s <= most) || 1800;
   for (let s = Math.ceil(v / step - 1e-6) * step; s < v + sp - 1e-6; s += step) { const n = el("span"); n.style.left = (onTrack(s) * 100) + "%"; n.textContent = tc(off + s); ru.append(n); }
   const bc = $("bcount"); bc.textContent = ""; bc.hidden = $("bcountl").hidden = !zoom; beatOn = null; if (!zoom) return;   // inside a shot: the beats counted under the music, 1 2 3 4
   const g = beat(), n = board.beats_per_bar, px = g / sp * ru.clientWidth, every = px >= 14 ? 1 : n * px >= 18 ? n : 0; if (!every) return;   // too close together: only the ones, or none
@@ -139,7 +140,7 @@ function placeHead() {
   const p = playing ? t : target;        // zoomed in, the view follows the playhead: page by page while playing, to it when it jumps
   if (viewLen && !scrub && p !== seen) { seen = p; const v = vstart(), sp = vspan(); if (p < v - 1e-6 || p > v + sp + 1e-6) { view0 = playing ? p : p - sp / 2; reframe(); return; } }
   const f = onTrack(t), hd = $("head"); hd.hidden = f < -0.002 || f > 1.002; if (hd.hidden) return;
-  $("head").style.left = "calc(" + LBL + "px + (100% - " + LBL + "px) * " + f + ")";
+  $("head").style.left = "calc(var(--lbl, " + LBL + "px) + (100% - var(--lbl, " + LBL + "px)) * " + f + ")";   // --lbl: a phone's names column is narrower (board.css)
 }
 function cutDown(e, i) {                 // drag a cut: this shot gets longer and the next shorter; the last cut is the end of the film
   if (e.button !== 0) return;

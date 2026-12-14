@@ -545,6 +545,6 @@ addEventListener("beforeunload", () => { flushPad(); });
   addEventListener("focus", () => lookRenders()); document.addEventListener("visibilitychange", () => { if (!document.hidden) lookRenders(); });
   { const on = board.rows.filter(rowOn), c = on.find(r => !isRender(r)); if (c) phase = c.key; tall = c ? c.key : on[0] ? on[0].key : null; }   // the sketch row is open at the start; if it is closed, the first row that shows
   const s0 = board.shots[0]; cur = s0.cards[phase] ? { card: s0.cards[phase], shot: s0.id } : { card: null, shot: null };   // an empty first shot is not picked: the first drawing then lands on the wall, not in the film
-  blank(); phaseUI(); layout(); wallDraw(); loadPad(); showResult(); loadMusic(); requestAnimationFrame(tick);
+  blank(); phaseUI(); phoneView(); layout(); wallDraw(); loadPad(); showResult(); loadMusic(); requestAnimationFrame(tick);   // phoneView: a phone starts with eight seconds of the film across the track (js/phone.js)
   say(j.imported ? "Brought over from the first version of the board. The old files are not changed: this board keeps its own copies." : first ? "A new film. Click its name at the top to save it under a name." : "");
 })();

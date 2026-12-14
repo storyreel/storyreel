@@ -4,7 +4,7 @@ const $ = id => document.getElementById(id);
 const el = (tag, cls) => { const e = document.createElement(tag); if (cls) e.className = cls; return e; };
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const fmt = v => String(+v.toFixed(2));
-const MIN = 0.25, LBL = 106, CARD = 200;   // shortest shot (s); label column + gap (px); width of a sketch on the wall (px)
+const MIN = 0.25, LBL = 106, CARD = 200;   // shortest shot (s); label column + gap (px; a phone's is --lbl in board.css); width of a sketch on the wall (px)
 const PLAY = '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l13-7.5z"></path></svg>';
 const PAUSE = '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"></path></svg>';
 const PLUS = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>';
