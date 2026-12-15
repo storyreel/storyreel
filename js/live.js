@@ -74,29 +74,34 @@ function engName() {                       // the button at the top says where t
   t.textContent = cloud ? "Cloud on" : w > 0 ? "ComfyUI starting…" : w < 0 ? "ComfyUI stopping…" : engRun ? "ComfyUI on" : "ComfyUI off";
 }
 liveMark();
-/* A card in the cloud mostly wakes within 35 seconds. Now and then it takes minutes, when the computer it is on is slow or
-   none is free: the cloud server gives up after three. The Result window says so, large, with a turning circle; the Sketch
-   stays free, and what is drawn meanwhile is the first picture once the card is there. */
-let searchTimer = null;
-function searching(on) {
-  const words = (what, long) => { $("rwhat").textContent = what; $("rlong").textContent = long + " You can already draw."; };
-  clearTimeout(searchTimer); $("rwait").hidden = !on;
-  if (on) { words("Searching for a card…", "About 30 seconds."); searchTimer = setTimeout(() => words("Still searching for a card…", "Up to 3 minutes."), 40000); }
+/* What Live waits for is said large over the Result window, with a turning circle; the Sketch stays free, and what is drawn
+   meanwhile is the first picture. A card in the cloud mostly wakes within 35 seconds. Now and then it takes minutes, when
+   the computer it is on is slow or none is free: the cloud server gives up after three. ComfyUI on this computer gets 90
+   seconds to start. Each: the words at first, and after so many milliseconds the words from then on. */
+const WAITS = {
+  card: ["Searching for a card…", "About 30 seconds.", 40000, "Still searching for a card…", "Up to 3 minutes."],
+  comfy: ["Starting ComfyUI…", "This takes a little while.", 30000, "Still starting ComfyUI…", "Up to 90 seconds."]
+};
+let waitTimer = null;
+function waitSign(what) {                  // "card", "comfy", or nothing: the wait is over
+  const words = (head, long) => { $("rwhat").textContent = head; $("rlong").textContent = long + " You can already draw."; };
+  clearTimeout(waitTimer); $("rwait").hidden = !what; if (!what) return;
+  const [head, long, ms, head2, long2] = WAITS[what];
+  words(head, long); waitTimer = setTimeout(() => words(head2, long2), ms);
 }
-function liveStop() { live = false; warming = false; searching(false); drawnTick(); wakeNo++; clearTimeout(runTimer); liveMark(); }
+function liveStop() { live = false; warming = false; waitSign(); drawnTick(); wakeNo++; clearTimeout(runTimer); liveMark(); }
 function liveOff(why) { liveStop(); if (why !== undefined) say(why); if (cloud) useCloud(false); }   // in the cloud Live off is the cloud off too
 async function liveOn() {
   if (live) return;
   live = true; const mine = ++wakeNo; usedAt = Date.now();
   if (!engKnown) { warming = true; liveMark(); await engStatus(); if (mine !== wakeNo) return; }   // just switched, or the board just opened: first the answer that says where the pictures are made
   if (cloud) {
-    warming = true; liveMark(); say(""); searching(true);
+    warming = true; liveMark(); say(""); waitSign("card");
     let j; try { j = await post("/api/wake", {}); } catch (e) { j = { error: "The board's server did not answer." }; }
     if (mine !== wakeNo) return;            // switched off again while the card was waking
-    searching(false);
     if (j.error) { liveOff(); return say(j.error, "err"); }
   } else if (!engRun) {
-    warming = true; liveMark(); say("Starting ComfyUI. This takes a little while…");
+    warming = true; liveMark(); say(""); waitSign("comfy");
     let j; try { j = await post("/api/start_comfy", {}); } catch (e) { j = { error: "The board's server did not answer." }; }
     if (mine !== wakeNo) return;
     if (j.error) { liveOff(); return say(j.error, "err"); }
@@ -105,7 +110,7 @@ async function liveOn() {
     if (mine !== wakeNo) return;
     if (!engRun) { liveOff(); return say("ComfyUI did not start within 90 seconds.", "err"); }
   }
-  warming = false; usedAt = jobAt = Date.now(); liveMark(); run();
+  warming = false; waitSign(); usedAt = jobAt = Date.now(); liveMark(); run();
 }
 $("live").onclick = () => { if (live) liveOff(""); else liveOn(); };
 setInterval(() => {                        // the drawing time; in the cloud a minute without a stroke switches Live off, and a card that would stop sooner is kept awake
