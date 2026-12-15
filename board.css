@@ -181,6 +181,12 @@ html.b7 #rsteps .ic { border-radius: 0; }
 #rview { background: #d8d6d0; }
 #rnone { color: #4a5261; align-content: center; }
 #rnone.off::after { content: "ComfyUI is off"; margin-top: 6px; font-size: 11.5px; opacity: .75; }   /* small, under the empty Result's line, instead of a notice at the top */
+#rwait { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 0 12px; background: #d8d6d0e6; color: #2f3540; text-align: center; pointer-events: none; }   /* while a card in the cloud wakes: over the Result only, the Sketch stays free to draw on */
+#rwait[hidden] { display: none; }
+#rwait svg { flex: none; height: 38%; max-height: 92px; aspect-ratio: 1; margin-bottom: 6px; animation: spin 1.2s linear infinite; }
+#rwait b { font-size: 17px; font-weight: 600; line-height: 1.25; }
+#rwait span { font-size: 13px; line-height: 1.35; color: #4a5261; }
+#rview:has(#rwait:not([hidden])) #rnone { visibility: hidden; }
 #out, #mview > :not(.none) { cursor: grab; }   /* the result and the Film window's picture can be dragged out */
 #rview.busy > img { opacity: .55; }
 
