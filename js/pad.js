@@ -49,7 +49,7 @@ pad.addEventListener("pointerdown", e => {
     setColour(hexOf([d[0], d[1], d[2]])); pick("brush"); return;
   }
   pad.setPointerCapture(e.pointerId); snapshot(); base = undo[undo.length - 1]; penType = e.pointerType; lx.clearRect(0, 0, pad.width, pad.height);
-  drawing = true; last = origin = pos(e); seg(last, last); compose();
+  drawing = true; last = origin = pos(e); seg(last, last); compose(); seeStop();
 });
 pad.addEventListener("pointermove", e => {
   if (!drawing) return;
@@ -63,10 +63,11 @@ function changed() {                     // the sheet changed: save it soon, and
     const id = newId("c"), s = curShot(); board.cards[id] = { row: phase, text: "" };
     if (colouring() && padBase === "drawing" && srcOf(s)) board.cards[id].src = srcOf(s);   // painted on top of the shot's drawing
     if (s) s.cards[phase] = id; else { const p = freeSpot(); board.cards[id].x = p.x; board.cards[id].y = p.y; board.wall.push(id); }
-    cur = { card: id, shot: s ? s.id : null }; padFor = id; saveBoard();
+    cur = { card: id, shot: s ? s.id : null }; padFor = id; saveBoard(); descLoad();   // now there is something to describe: its field opens
   }
   padDirty = true; mark(); clearTimeout(padTimer); padTimer = setTimeout(flushPad, 1200);
-  if (live) { clearTimeout(runTimer); runTimer = setTimeout(run, colouring() ? 700 : 250); }
+  if (live) { clearTimeout(runTimer); runTimer = setTimeout(run, colouring() ? 700 : seeOn() && isSketch() ? 0 : 250); }   // Describe looks at once: the next stroke stops it
+  sheetChanged();
 }
 async function flushPad() {              // write the drawing board's picture into its card
   clearTimeout(padTimer);
@@ -74,7 +75,7 @@ async function flushPad() {              // write the drawing board's picture in
   padDirty = false; inFlight++; const id = padFor, first = !files[id];
   try {
     const j = await post("/api/v2/card", { id, image: pad.toDataURL("image/png") });
-    if (j.error) say(j.error, "err"); else { files[id] = j.file; monKey = ""; if (first) { layout(); wallDraw(); } else thumbs(id); }
+    if (j.error) say(j.error, "err"); else { files[id] = j.file; monKey = ""; if (first) { layout(); wallDraw(); guessShow(); } else thumbs(id); }
   } catch (e) { say("The board's server did not answer.", "err"); }
   inFlight--; mark();
 }
@@ -99,17 +100,18 @@ function loadPad(auto) {                 // the selected card onto the board; fo
   undo = []; strokes = 0; fresh = 0; padDirty = false; clearTimeout(padTimer); blank(); ox.drawImage(pad, 0, 0); padFor = cur.card; padReady = true; padBase = "blank";
   const id = cur.card, s = curShot(), under = !id && colouring() && s && s.cards.drawing && files[s.cards.drawing] ? s.cards.drawing : null;
   const show = id && files[id] ? id : under, token = ++padToken;
+  clearTimeout(seeTimer); sheetNo++; seenNo = curCard() && curCard().guess ? sheetNo : -1; dunno = false;   // a sheet with the model's words has been looked at
   if (show) {                             // no stroke until the picture is there, or a save would lose it
     padReady = false; const im = new Image();
     im.onload = () => {
       if (token !== padToken) return;
       ctx.drawImage(im, 0, 0, pad.width, pad.height); ox.drawImage(pad, 0, 0); strokes = 1; padBase = show === id ? "card" : "drawing"; padReady = true;
       if (auto && padBase === "drawing" && live) run();   // Live: an empty colour frame you click is coloured from its drawing
+      seeSoon();
     };
     im.onerror = () => { if (token === padToken) padReady = true; };
     im.src = files[show].url;
   }
-  $("dnote").textContent = padNote();
   descLoad(); onionDraw(); linesDraw(); swDraw(); mark();
 }
 function padUndo() { if (undo.length) { ctx.putImageData(undo.pop(), 0, 0); fresh = Math.max(0, fresh - 1); changed(); } }
@@ -169,7 +171,7 @@ $("moreb").onclick = () => pop($("moreb"), p => {
   const b = el("button", "txt"); b.textContent = colouring() ? "Take off all the paint" : "Clear the sheet"; if (colouring()) b.title = "Back to the picture as it was when you clicked it";
   b.onclick = () => {
     closePop(); if (!padReady) return;
-    if (!colouring()) { snapshot(); blank(); strokes++; fresh++; lastEdit = "draw"; return changed(); }
+    if (!colouring()) { snapshot(); blank(); strokes++; fresh++; lastEdit = "draw"; dropGuess(); return changed(); }
     if (!cur.card || !fresh) return; snapshot(); ctx.drawImage(porig, 0, 0); fresh = 0; lastEdit = "draw"; padDirty = true; mark(); flushPad();   // no run: there is nothing new to work in
   };
   p.append(b);
@@ -190,11 +192,12 @@ $("tools").addEventListener("click", () => { if (filmTab) showTab(false); });   
 const curText = () => { const s = curShot(), c = curCard(); return s ? s.text || "" : c ? c.text || "" : ""; };
 function descLoad() {
   const s = curShot(), c = curCard(), z = zoomed(), shot = s && !z;   // inside a shot only the frame's own sentence is shown; the shot's fields are edited from the film
-  $("namewrap").hidden = !shot; $("shotf").hidden = !shot; $("sname").value = shot ? s.name : ""; $("text").value = curText(); $("text").disabled = !s && !c; $("descb").hidden = !(c && files[cur.card]);
+  $("namewrap").hidden = !shot; $("shotf").hidden = !shot; $("sname").value = shot ? s.name : ""; $("text").disabled = !s && !c; for (const f of [$("text"), $("dwords")]) f.classList.remove("mine");
   $("textlbl").textContent = z && s ? "What happens in frame " + s.name : "What it shows";
   if (shot) { $("stone").value = s.tone || ""; $("scol").value = s.colour || ""; $("snotes").value = s.notes || ""; chips(s); laneFields(s); }
   $("deschint").textContent = z && s ? "One moment of the shot " + z.name + ". Its sentence goes to the model with the picture; mood, colours and notes are the shot's."
     : s ? "This is the shot in the film. Its text goes to the model together with the picture; mood and colours go along when it is coloured." : c ? "A sheet on the wall. Its text goes to the model together with the picture." : "Nothing is selected. Draw, and a new sheet appears on the wall.";
+  guessShow();
 }
 function chips(s) { const box = $("chips"); box.textContent = ""; for (const c of planOf(s).slice(0, 8)) { const i = el("i"); i.style.background = css(c); i.title = nameOf(c); box.append(i); } }   // the colour plan, shown
 function laneFields(s) {                 // one line per lane of the board (an XR flow's "User Input", "3D Sound" …); none of it goes to the model
@@ -211,18 +214,26 @@ for (const [id, key] of [["stone", "tone"], ["scol", "colour"], ["snotes", "note
   saveBoard(); if (key === "colour") { chips(s); drawWave(); swDraw(); }
 };
 $("descb").onclick = async () => {       // the model looks at the picture and writes the sentence
-  const id = cur.card; if (!id || !files[id]) return;
-  if ($("text").value.trim() && !confirm("Replace the text with what the model sees in the picture?")) return;
+  const id = cur.card, c = curCard(); if (!id || !files[id]) return;
+  if (curText().trim() && !confirm("Replace the text with what the model sees in the picture?")) return;
   say("Looking at the picture…", "busy");
   try {
-    const j = await post("/api/describe", { image: await picture(id) });
+    const j = await post("/api/describe", { image: await picture(id), sketch: c.row === "drawing" && !c.ontop });
     if (j.error) return say(j.error, "err"); if (cur.card !== id) return say("");
+    if (!j.text) return say("The model cannot tell what this shows." + (curText().trim() ? " Your text stays as it was." : ""));
     $("text").value = j.text; $("text").oninput(); say("Described in " + j.seconds.toFixed(1) + " s");
   } catch (e) { say("The board's server did not answer.", "err"); }
 };
-$("text").oninput = () => {
-  const s = curShot(), c = curCard(), v = $("text").value; if (s) s.text = v; else if (c) c.text = v; else return;
-  saveBoard(); usedAt = Date.now(); if (live) { clearTimeout(runTimer); runTimer = setTimeout(run, 900); }
-};
-$("text").addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); if (needLive()) return say(NEEDLIVE()); run(); } });
+function typed(f) {                      // your own words, written in the Description or in the line over the sketch
+  const s = curShot(), c = curCard(); if (s) s.text = f.value; else if (c) c.text = f.value; else return;
+  f.classList.remove("guess"); f.classList.toggle("mine", document.activeElement === f); dunno = false; guessShow(); seeStop();   // from the first letter on it is your text
+  saveBoard(); usedAt = Date.now(); if (live) { again = false; clearTimeout(runTimer); runTimer = setTimeout(run, 900); }
+}
+for (const f of [$("text"), $("dwords")]) { f.oninput = () => typed(f); f.onblur = () => { f.classList.remove("mine"); guessShow(); seeSoon(); }; }   // left empty: the model's words stand there again
+$("text").addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); if (curGuess()) typed($("text")); if (needLive()) return say(NEEDLIVE()); run(); } });
+$("dwords").onfocus = () => seeStop();
+$("dwords").addEventListener("keydown", e => {   // Enter: done. The model's words are kept, yours go into a picture at once
+  if (e.key !== "Enter" || e.shiftKey) return; e.preventDefault();
+  if ($("dwords").classList.contains("guess")) guessKeep(); $("dwords").blur(); if (live && runTimer) run();
+});
 $("sname").oninput = () => { const s = curShot(); if (!s || zoom) return; s.name = $("sname").value.slice(0, 60) || "Shot"; saveBoard(); const c = document.querySelector('#rows .cell[data-i="' + board.shots.indexOf(s) + '"] > .nm'); if (c) c.textContent = s.name; };

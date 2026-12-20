@@ -1,6 +1,6 @@
 ---
 name: storyreel
-description: Work on a Storyreel film, a storyboard made with the Storyreel board (its folder holds storyboard/board.json). List its shots, colour shots with the local image model, set how a colour row is painted, or let the model describe a shot, with the storyreel command instead of editing the film's files.
+description: Work on a Storyreel film, a storyboard made with the Storyreel board (its folder holds storyboard/board.json). List its shots, colour shots with the local image model, set how a colour row is painted, let the model describe a shot, or make another version of the film (a variant, another cut), with the storyreel command instead of editing or copying the film's files.
 ---
 
 # Storyreel
@@ -23,6 +23,9 @@ storyreel colour 4           colour shot 4; a colour frame it had goes onto the 
 storyreel colour 2 5 6       colour several shots
 storyreel colour --rest      colour every shot that has a sketch but no colour frame yet
 storyreel describe 4         let the model write shot 4's text from its sketch
+storyreel versions           the film's versions, and which one is open
+storyreel version new "NAME" another cut of the film: a copy of the open version, which opens
+storyreel version use "NAME" open another version
 storyreel help               all commands and options
 ```
 
@@ -35,6 +38,7 @@ Options: `--film FOLDER` (default: the film last opened in the board), `--row NA
 3. `colour` and `describe` need ComfyUI running on 127.0.0.1:8188. If it is not, the command says so: ask the user to start it with the ComfyUI button in the board. A frame takes seconds, or minutes when ComfyUI is busy with other work, so run a long batch in the background.
 4. Run one storyreel command at a time.
 5. After a change, tell the user to press F5 in the board if it is open. The board does not save over the change until then.
+6. To try another cut of a film (other shots, lengths or drawings), make a version: `storyreel version new "NAME"`. It is a copy inside the same film, with its own pictures, and it opens; the version you started from stays as it is. Never copy the film's folder for that. The commands always work on the open version; `storyreel versions` shows which one that is.
 
 ## Take care
 
@@ -51,7 +55,8 @@ Options: `--film FOLDER` (default: the film last opened in the board), `--row NA
   - `shots`: each has `id`, `name`, `dur` (seconds), `text`, optionally `tone` (mood and light) and `colour` (its colour plan), and `cards` (row key to picture id). A split shot has `beats`: frames with their own `cards`.
   - `rows`: `drawing` is the Sketch row. A colour row has a `style`, the sentence the model paints by. A render row's key is a folder name.
   - `cards` (picture id to its row and text), `wall`, `bin`.
-- `storyboard/cards/<id>.png`: the pictures.
+- `storyboard/cards/<id>.png`: the pictures, of all versions.
+- `storyboard/versions.json` and `storyboard/versions/`: the film's other versions, if it has any. `board.json` is always the open one. Leave these files to the command and the board.
 - `shots/<shot id>/<row key>/`: what a render row shows, the newest picture or clip in it.
 - `music/`: the film's music. `storyboard/export/`: exports.
 

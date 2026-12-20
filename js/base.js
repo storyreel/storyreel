@@ -14,7 +14,8 @@ let renders = {}, rfolders = [], peek = null;   // renders: shot id -> row key -
 let canRender = true;                    // false while the board's server is one from before render rows: it would drop such a row when it saves
 let cur = { card: null, shot: null };    // what the drawing board shows: a card, and the frame it sits in (or an empty frame)
 let zoom = null;                         // the id of the shot the movie is zoomed into; its beats are then the frames in view
-let t = 0, target = 0, playing = false, clock0 = 0, snapMode = localStorage.getItem("b2Snap") || "bar";
+let snapOwn = localStorage.getItem("b2SnapOwn") || (/^(beat|off)$/.test(localStorage.getItem("b2Snap") || "") ? localStorage.getItem("b2Snap") : null);   // the Snap chosen with its button, if any. A board from before kept "bar" by itself at every start, so of its choices only "beat" and "off" count
+let t = 0, target = 0, playing = false, clock0 = 0, snapMode = snapOwn || "bar";
 let peaks = null, musicDur = 0, fixedTotal = 0, drag = null, pend = null, redraw = false, scrub = false;
 const audio = new Audio(); audio.preload = "auto";
 
@@ -73,7 +74,7 @@ function mark() { $("saved").textContent = boardDirty || padDirty || inFlight ? 
 
 /* ---------- server ---------- */
 let root = "";   // the folder of the film on this page. It goes along with all the page writes: if another project has been opened since, the server takes nothing more from this page
-const sent = () => root ? { "X-Project": encodeURIComponent(root) } : {};
+const sent = () => root ? { "X-Project": encodeURIComponent(root), ...(typeof versions !== "undefined" && versions ? { "X-Version": versions.open } : {}) } : {};   // and which version of the film: the server takes no board from a page that shows another one than the open one
 async function post(path, body) { return (await fetch(path, { method: "POST", headers: { "Content-Type": "application/json", ...sent() }, body: JSON.stringify(body) })).json(); }
 let saveTimer = null;
 function saveBoard(now) {

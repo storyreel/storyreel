@@ -12,6 +12,19 @@ function recFrame() {                    // the picture the Movie window shows r
   recCtx.fillStyle = "#0c0e11"; recCtx.fillRect(0, 0, 1920, 1080);
   if (im) cover(im);
   const o = monOver && src(monOver.url); if (o) { recCtx.globalAlpha = monOver.k; cover(o); recCtx.globalAlpha = 1; }   // a blend: the next picture over it, as far as it has faded in
+  if (!im && !o && monSaid && !$("mnone").hidden) recWords();
+}
+function recWords() {                    // a frame without a picture, in the video: its name and its words, as the Film window shows them
+  const k = monSaid.indexOf("\n"), x = recCtx, fam = getComputedStyle(document.body).fontFamily, lines = [];
+  x.textAlign = "center"; x.textBaseline = "middle"; x.font = "46px " + fam;
+  for (const par of monSaid.slice(k + 1).split("\n")) {   // the words, broken into lines that fit the frame
+    let line = ""; for (const w of par.split(/\s+/).filter(Boolean)) { const more = line ? line + " " + w : w; if (line && x.measureText(more).width > 1300) { lines.push(line); line = w; } else line = more; }
+    if (line) lines.push(line);
+  }
+  if (lines.length > 8) { lines.length = 8; lines[7] += " …"; }
+  const lh = 64, y = 540 - (lines.length - 1) * lh / 2 + 24;
+  x.fillStyle = "#e9e7e2"; lines.forEach((l, n) => x.fillText(l, 960, y + n * lh));
+  x.font = "32px " + fam; x.fillStyle = "#8b8e94"; x.fillText(monSaid.slice(0, k), 960, y - lh - 4);
 }
 async function exportVideo() {
   closePop(); if (rec) return;

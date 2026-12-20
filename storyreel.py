@@ -37,6 +37,10 @@ HELP = """storyreel - the Storyreel board from the command line
   storyreel colour --rest       colour every shot that has a sketch but no colour frame yet
   storyreel describe 4          let the model write shot 4's text from its sketch
                                 (--replace to write over a text the shot already has)
+  storyreel versions            the film's versions, and which one is open
+  storyreel version new "NAME"  another cut of the film: a copy of the open version, which opens.
+                                The version it was made from stays as it is
+  storyreel version use "NAME"  open another version: the commands work on the open one
   storyreel skill               put the page that explains all this where AI helpers find it:
                                 Claude Code, Codex and others (--to FOLDER for another tool)
 
@@ -73,6 +77,8 @@ def open_film(given):
     if os.path.basename(path).lower() == "storyboard" and os.path.isfile(os.path.join(path, "board.json")):
         path = os.path.dirname(path)         # the film's storyboard folder was given: the film is the folder above it
     bs.use_project(path)
+    with bs.V2LOCK:
+        bs.versions_mend()                   # a switch between versions that was cut short is finished first
     board = board_file()
     if not os.path.isfile(board) or os.path.isfile(os.path.join(bs.board_dir(), "v2", "board.json")) or bs.first_version_file(board):
         die("%s has no board of this version yet. Open it in the board once, then try again." % path)
@@ -507,8 +513,12 @@ def cmd_describe(a):
             need_engine()
             ready = True
         say("  %s ... " % name, end="")
-        j = ask_model(bs.describe, {"image": picture(cid)})
+        card = b["cards"].get(cid, {})
+        j = ask_model(bs.describe, {"image": picture(cid), "sketch": card.get("row") == "drawing" and not card.get("ontop")})
         text = j["text"]
+        if not text:
+            say("the model cannot tell what it shows." + (" Its text stays as it was." if old else ""))
+            continue
 
         def fn(nb, sid=s["id"]):
             for x in nb["shots"]:
@@ -519,6 +529,40 @@ def cmd_describe(a):
         say('    now: "%s"' % text)
         if old:
             say('    was: "%s"' % old)
+
+
+def cmd_versions(a):
+    """The film's versions, and which one is open."""
+    v = bs.versions_state()
+    if not v:
+        say('This film has one version. storyreel version new "NAME" makes another: a copy to change, while this one stays as it is.')
+        return
+    for e in v["list"]:
+        holds = "%d shots, %d:%02d" % ((e["shots"],) + divmod(int(round(e["dur"])), 60)) if "shots" in e else "cannot be read"
+        say("%s %-32s %s" % ("*" if e["id"] == v["open"] else " ", e["name"], holds))
+    say("* is open: the commands work on it, and the board shows it.")
+
+
+def cmd_version(a):
+    """new NAME: another cut of the film, a copy of the open version with its own pictures; it opens. use NAME: another
+    version opens. Both with the board's own code (versions in board_server.py)."""
+    name = " ".join(a.name).strip()
+    with bs.V2LOCK:
+        bs.versions_mend()
+        if a.what == "new":
+            out = bs.version_new(name)
+        else:
+            if not name:
+                die("Which version? storyreel versions shows them.")
+            v = bs.versions_at(bs.board_dir())
+            found = [e for e in v["list"] if name.lower() in (e["name"].lower(), e["id"].lower())] if v else []
+            if not found:
+                die('There is no version "%s". storyreel versions shows them.' % name)
+            out = bs.version_use(found[0]["id"])
+    if out.get("error"):
+        die(out["error"])
+    WROTE[0] = True
+    cmd_versions(a)
 
 
 def cmd_skill(a):
@@ -553,7 +597,8 @@ def cmd_skill(a):
     say("A new session of these tools finds it. Run storyreel skill again after moving the app folder.")
 
 
-COMMANDS = {"list": cmd_list, "look": cmd_look, "colour": cmd_colour, "color": cmd_colour, "describe": cmd_describe, "skill": cmd_skill}
+COMMANDS = {"list": cmd_list, "look": cmd_look, "colour": cmd_colour, "color": cmd_colour, "describe": cmd_describe, "skill": cmd_skill,
+            "versions": cmd_versions, "version": cmd_version}
 
 
 def main(argv):
@@ -582,6 +627,9 @@ def main(argv):
         p.add_argument("shots", nargs="*", help="the shots to colour")
         p.add_argument("--rest", action="store_true", help="every shot that has a sketch but no colour frame yet")
         p.add_argument("--seed", type=int, default=1, help="another version of the picture (default 1)")
+    if cmd == "version":
+        p.add_argument("what", choices=["new", "use"], help="new: another cut of the film, a copy of the open version; use: open another version")
+        p.add_argument("name", nargs="*", help="the version's name")
     if cmd == "describe":
         p.add_argument("shots", nargs="*", help="the shots to describe")
         p.add_argument("--replace", action="store_true", help="write over a text the shot already has")

@@ -78,6 +78,15 @@ MODEL_BYTES = {
 }
 ASK = ("Describe this storyboard panel in one plain sentence for a film script: who or what is in it, what happens, "
        "and the setting. No preamble.")
+# A rough sketch gets a question of its own. Tried on 2026-12-17 with 42 sketches: clear ones are read right, and where
+# the model cannot tell it says so, instead of making something up.
+ASK_SKETCH = ("This is a rough storyboard sketch. Its subject can be anything: people, animals, plants, buildings, vehicles, "
+              "landscapes. Do not assume that an upright shape is a person. Say what is seen in one short plain sentence of at "
+              "most 15 words that starts with the main subject. Describe the scene as if it were real, not as a drawing. If you "
+              "cannot tell what it shows, answer only: unclear.")
+# The form in which Qwen3-VL knows a question about a picture. ComfyUI's own form adds an empty "thinking" part that this
+# model does not know, and then now and then no words came back (seen with ComfyUI 0.33.1).
+CHAT = "<|im_start|>user\n<|vision_start|><|image_pad|><|vision_end|>%s<|im_end|>\n<|im_start|>assistant\n"
 TEMPLATE = os.path.join("python_embeded", "Lib", "site-packages", "comfyui_workflow_templates_json", "templates",
                         "image_flux2_klein_image_edit_4b_distilled.json")
 SAVE = BOARD = COLOUR = PARTS = ""
@@ -702,7 +711,7 @@ def cloud_switch(body):
 
 
 def board_status():
-    out = {"running": False, "comfy": False, "used": None, "total": None, "held": None}
+    out = {"running": False, "comfy": False, "used": None, "total": None, "held": None, "sees": True}   # sees: describe() works here
     try:
         if comfy_listens():
             dev = json.loads(comfy("/system_stats", timeout=3)).get("devices", [{}])[0]
@@ -756,13 +765,29 @@ def blend_prompt(look, note):
             + " Keep the drawing, the composition and everything else unchanged. No text, no frame.")
 
 
+# Describe looks at the sketch between two Live pictures. ComfyUI drops a model as soon as a job comes that does not name
+# it, and reading the other one again made every picture after a look take 3 s instead of 1. So each of the two jobs also
+# names the other one's models, in nodes that nothing is connected to: those never run, what they gave before just stays
+# (the picture's words too, as the text model reads them). It takes about 5 GB more memory: only with more than 24 GB.
+STAY = {"picture": {}, "look": {}, "room": None}
+
+
+def room_for_both():
+    if STAY["room"] is None:
+        STAY["room"] = json.loads(comfy("/system_stats"))["system"].get("ram_total", 0) > 24 * 2 ** 30
+    return STAY["room"]
+
+
 def render(body, prompt, steps, w, h):
     with LOCK:  # one drawing at a time: the input file is shared
         t0 = time.time()
         name = upload(png_of(body["image"]))
         figure = upload(png_of(body["figure"]), "board_figure.png") if body.get("figure") else None
+        wf = workflow(name, prompt, int(body.get("seed", 1)), steps, w, h, figure)
+        STAY["picture"] = {"91": wf["1"], "92": wf["2"], "93": wf["3"],
+                           "97": {"class_type": "CLIPTextEncode", "inputs": {"clip": ["92", 0], "text": prompt}}}
         try:
-            pid = json.loads(comfy("/prompt", {"prompt": workflow(name, prompt, int(body.get("seed", 1)), steps, w, h, figure)}))["prompt_id"]
+            pid = json.loads(comfy("/prompt", {"prompt": dict(wf, **STAY["look"])}))["prompt_id"]
         except urllib.error.HTTPError as e:
             return {"error": "ComfyUI refused the job: " + e.read().decode("utf-8", "replace")[:600]}
         while True:
@@ -780,13 +805,53 @@ def render(body, prompt, steps, w, h):
         return {"image": "data:image/png;base64," + base64.b64encode(png).decode("ascii"), "seconds": round(time.time() - t0, 2)}
 
 
+STOPPED = []                                 # the looks the page called off, by name; the last few are enough
+
+
+def describe_stop(body):
+    """Describe, when the artist draws on: the look of that name is no longer wanted. look_at() sees it here and ends."""
+    STOPPED[:] = STOPPED[-20:] + [shot_id(body["look"])]
+    return {"stopped": True}
+
+
 def describe(body):
-    """A drawing -> one sentence, with the optional picture-describing model in the local ComfyUI."""
-    return look_at(body, ASK, 90)
+    """A picture -> one sentence, with the optional picture-describing model in the local ComfyUI. With body["sketch"] it is
+    a rough sketch, and "text" is empty when the model cannot tell what it shows. body["look"]: a name for this look, by
+    which the page can call it off (describe_stop); the answer is then {"stopped"}."""
+    if not body.get("sketch"):
+        return look_at(body, ASK, 90)
+    out = look_at(body, ASK_SKETCH, 60, (512, 288))     # a sketch is read better small than large
+    if "text" in out:
+        out["text"] = scene_of(out["text"])
+    return out
 
 
-def look_at(body, ask, max_length):
-    """The picture-describing model looks at body["image"] and answers `ask` in words: {"text", "seconds"} or {"error"}."""
+PLAIN = (r"(?:single|lone|simple|perfect|plain|abstract|distinct|separate|parallel|slightly|gently|curved|curvy|wavy|straight|vertical|"
+         r"horizontal|diagonal|angled|angular|sloping|slanted|short|long|thin|thick|small|large|tall|black|dark|open|empty|sketchy|"
+         r"rough|tangled|random|unadorned|stick-figure-like|line)")
+
+
+def scene_of(text):
+    """The model's answer to ASK_SKETCH -> the scene alone; "" if it cannot tell, or sees no more than lines on paper."""
+    t = " ".join(text.split()).strip(" \"'*")
+    t = re.sub(r"^(?:the|this|an?)\s+(?:[\w-]+,?\s+){0,4}?(?:(?:sketch|drawing|illustration|scene|picture|image|panel)\s+(?:shows|depicts|"
+               r"features)|(?:sketch|drawing|illustration)\s+of)\s+", "", t, flags=re.I)                  # "A simple sketch of a fish"
+    t = re.sub(r",?\s+(?:(?:both|all|her|his|its|their)\s+(?:\w+\s+)?)?(?:captured|drawn|sketched|depicted|rendered|outlined)(?:\s+\w+)?\s+"
+               r"(?:in|with|as)\s+(?:[\w-]+,?\s+){0,4}(?:ink|pencil|lines?|strokes?|sketch|drawing|style)(?:\s+style)?\W*$", "", t,
+               flags=re.I)                                                                               # "..., drawn in black ink"
+    t = re.sub(r"\s+in\s+an?\s+(?:[\w-]+,?\s+){0,4}(?:(?:sketch|drawing|illustration|line art)|(?:sketchy|drawn|sketched)\s+\w+)\W*$",
+               "", t, flags=re.I).rstrip(" ,;.")                                                         # "... in a simple line drawing"
+    if not t or re.match(r"unclear\b", t, re.I) or re.match(
+            r"(?:an?|one|two|three|four|five|several|some|many)?\s*(?:" + PLAIN + r",?\s+){0,5}"
+            r"(?:lines?|circles?|ovals?|strokes?|shapes?|arrows?|curves?|marks?)\b(?!\s+of\b)", t, re.I):
+        return ""
+    return t[0].upper() + t[1:] + "."
+
+
+def look_at(body, ask, max_length, size=None):
+    """The picture-describing model looks at body["image"] and answers `ask` in words: {"text", "seconds"} or {"error"}.
+    size: it is shown the picture in this size."""
+    look = body.get("look")                  # Describe: it comes between Live's pictures, and the page can call it off
     try:
         if VL[1] not in json.loads(comfy("/models/" + VL[0], timeout=5)):
             return {"error": "The model for describing drawings is not installed. See Setup."}
@@ -795,13 +860,22 @@ def look_at(body, ask, max_length):
     except Exception:
         pass
     with LOCK:
+        if look in STOPPED:
+            return {"stopped": True}
         t0 = time.time()
         name = upload(png_of(body["image"]), "board_describe.png")
         wf = {"1": {"class_type": "CLIPLoader", "inputs": {"clip_name": VL[1], "type": "ideogram4", "device": "default"}},
               "2": {"class_type": "LoadImage", "inputs": {"image": name}},
-              "3": {"class_type": "TextGenerate", "inputs": {"clip": ["1", 0], "prompt": ask, "max_length": max_length,
+              "3": {"class_type": "TextGenerate", "inputs": {"clip": ["1", 0], "prompt": CHAT % ask, "max_length": max_length,
                                                              "sampling_mode": "off", "image": ["2", 0]}},
               "4": {"class_type": "PreviewAny", "inputs": {"source": ["3", 0]}}}
+        if size:
+            wf["5"] = {"class_type": "ImageScale", "inputs": {"image": ["2", 0], "upscale_method": "lanczos", "width": size[0],
+                                                              "height": size[1], "crop": "disabled"}}
+            wf["3"]["inputs"]["image"] = ["5", 0]
+        if look and room_for_both():
+            STAY["look"] = {"90": wf["1"]}
+            wf.update(STAY["picture"])
         try:
             pid = json.loads(comfy("/prompt", {"prompt": wf}))["prompt_id"]
         except urllib.error.HTTPError as e:
@@ -810,9 +884,13 @@ def look_at(body, ask, max_length):
             hist = json.loads(comfy("/history/" + pid))
             if pid in hist:
                 break
+            if look in STOPPED:              # out of ComfyUI's queue if it still waits there; if it runs, it ends at the next word
+                comfy("/queue", {"delete": [pid]})
+                comfy("/interrupt", {"prompt_id": pid})
+                return {"stopped": True}
             if time.time() - t0 > WAIT:
                 return {"error": "ComfyUI did not finish within %d minutes" % (WAIT // 60)}
-            time.sleep(0.1)
+            time.sleep(0.04)
         try:
             text = hist[pid]["outputs"]["4"]["text"][0]
         except (KeyError, IndexError):
@@ -1244,6 +1322,8 @@ def v2_check(b):
             d["name"] = str(c["name"])[:60]
         if c.get("ontop"):                    # a finished drawing: new strokes on it are additions, drawn in blue
             d["ontop"] = True
+        if isinstance(c.get("guess"), str) and c["guess"].strip():   # what the model sees in a sketch (Describe); never the person's own words, which are in text
+            d["guess"] = c["guess"][:400]
         if isinstance(c.get("src"), str) and SRC.match(c["src"]):   # a colour frame: the drawing it was made from
             d["src"] = c["src"]
         for k in ("x", "y"):                  # where it lies on the wall
@@ -1457,6 +1537,7 @@ def v2_read():
     path = os.path.join(board_dir(), "board.json")
     with V2LOCK:
         move_v2_up()
+        versions_mend()
         if os.path.isfile(path) and first_version_file(path):
             set_aside(path)                   # read once, just below, by the import
         if not os.path.exists(path):
@@ -1676,8 +1757,9 @@ def v2_export_audio(body):
 
 def v2_clean(body):
     """Cleaning up the bin. The page first takes the binned cards out of the board and saves it; then this deletes every
-    picture in storyboard/cards that no card of the saved board refers to. dry: nothing is deleted, it only says how
-    many pictures would go and how large they are (the bin's cards are counted too, since the page removes them first)."""
+    picture in storyboard/cards that no card of the saved board refers to, and none of the film's other versions. dry:
+    nothing is deleted, it only says how many pictures would go and how large they are (the bin's cards are counted
+    too, since the page removes them first). Versions that were deleted go with their pictures (version_delete)."""
     dry, d = bool(body.get("dry")), os.path.join(board_dir(), "cards")
     with V2LOCK:
         try:
@@ -1685,7 +1767,11 @@ def v2_clean(body):
                 b = json.load(f)
         except (OSError, ValueError):
             return {"error": "The board has not been saved yet."}
-        keep = set(b.get("cards", {}))
+        versions_mend()
+        theirs, unread = other_cards()       # the other versions' pictures lie in the same folder
+        if unread:
+            return {"error": "The version “%s” cannot be read, so nothing was cleaned up: its pictures could not be told from the bin's." % unread[0]}
+        keep = set(b.get("cards", {})) | theirs
         if dry:
             keep -= set(b.get("bin", []))
         count = size = 0
@@ -1696,7 +1782,629 @@ def v2_clean(body):
                 size += os.path.getsize(path)
                 if not dry:
                     os.remove(path)
+        if not dry:                          # the boards of deleted versions waited for this, like the bin's cards
+            shutil.rmtree(os.path.join(board_dir(), "versions", "deleted"), ignore_errors=True)
     return {"count": count, "bytes": size, "files": v2_files()}
+
+
+# ---------- versions ----------
+# A film can have versions: other cuts of the same film, each with its own shots, lengths, rows and pictures.
+# storyboard/board.json is always the version that is open: whatever reads a film reads its open version, and a film
+# without versions is as it always was. The other versions wait in storyboard/versions/<id>.json; their names and their
+# order are in storyboard/versions.json. A new version is a copy of the open one with copies of its pictures (under new
+# ids, in the same storyboard/cards), so nothing done to one version changes another. What other programs render
+# (shots/<shot>/<row>/) and the music's files are there once: two versions that show the same row of the same shot show
+# the same file.
+VNAME = 60                                   # the longest name of a version
+VMOST = 40                                   # the most versions a film can have
+
+
+def versions_file():
+    return os.path.join(board_dir(), "versions.json")
+
+
+def version_file(vid, sb=None):
+    """Where a version that is not open waits."""
+    if not ID.match(str(vid)):
+        raise ValueError("bad version")
+    return os.path.join(sb or board_dir(), "versions", str(vid) + ".json")
+
+
+def free_version_id(ids):
+    have = {os.path.normcase(i) for i in ids}
+    return next("v%d" % n for n in range(1, 100000) if "v%d" % n not in have)
+
+
+def free_version_name(names, first=1):
+    """"Version N" with the first free number from `first` on: a new version counts on from how many there are, so the
+    third one made is "Version 3" also when the first two have got names of their own."""
+    have = {n.lower() for n in names}
+    return next("Version %d" % n for n in range(first, 100000) if "version %d" % n not in have)
+
+
+def versions_at(sb):
+    """The versions of the film whose storyboard folder is sb -> {"open": id, "list": [{"id", "name"}, …]} in the order
+    they were made, or None for a film that has none. A board file that lies in storyboard/versions/ without being in
+    the list is a version too, under its file's name: nothing in that folder is out of sight. One that the list names
+    but whose file is gone is left out."""
+    index = None
+    try:
+        with open(os.path.join(sb, "versions.json"), encoding="utf-8") as f:
+            index = json.load(f)
+        if not (isinstance(index, dict) and isinstance(index.get("list"), list) and ID.match(str(index.get("open", "")))):
+            index = None
+    except (OSError, ValueError):
+        index = None
+    try:
+        d = os.path.join(sb, "versions")
+        found = sorted((n[:-5] for n in os.listdir(d) if n.lower().endswith(".json") and ID.match(n[:-5]) and os.path.isfile(os.path.join(d, n))), key=str.lower)
+    except OSError:
+        found = []
+    if index is None and not found:
+        return None
+    same = lambda a, b: os.path.normcase(a) == os.path.normcase(b)   # a file is found under any capitals where folders are
+    opened, out = str(index["open"]) if index else "", []
+    for e in index["list"] if index else []:
+        vid = str(e.get("id", "")) if isinstance(e, dict) else ""
+        if ID.match(vid) and not any(same(vid, x["id"]) for x in out) and (same(vid, opened) or any(same(vid, n) for n in found)):
+            out.append({"id": vid, "name": " ".join(str(e.get("name") or "").split())[:VNAME] or vid})
+    for vid in found:                        # board files the list does not name
+        if not any(same(vid, x["id"]) for x in out) and not same(vid, opened):
+            out.append({"id": vid, "name": vid})
+    mine = next((x for x in out if same(x["id"], opened)), None)
+    if mine:
+        opened = mine["id"]
+    else:                                    # the open version is in no list (or there is no list): it comes first
+        opened = opened or free_version_id([x["id"] for x in out])
+        out.insert(0, {"id": opened, "name": free_version_name([x["name"] for x in out])})
+    return {"open": opened, "list": out}
+
+
+def versions_write(v):
+    path = versions_file()
+    with open(path + ".tmp", "w", encoding="utf-8") as f:
+        json.dump(v, f, indent=1, ensure_ascii=False)
+    os.replace(path + ".tmp", path)
+
+
+def board_facts(path):
+    """A board file in two numbers: its shots and its length. {} if it cannot be read."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            b = json.load(f)
+        shots = b["shots"] if b.get("v") == 2 else None
+        return {"shots": len(shots), "dur": round(sum(float(s.get("dur", 0)) for s in shots), 2)}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return {}
+
+
+def versions_state(sb=None):
+    """For the page: the film's versions, each with its shots and its length -> {"open": id, "list": [{"id", "name",
+    "shots", "dur"}, …]}. None for a film with one version only."""
+    sb = sb or board_dir()
+    v = versions_at(sb)
+    if not v or len(v["list"]) < 2:
+        return None
+    for e in v["list"]:
+        e.update(board_facts(os.path.join(sb, "board.json") if e["id"] == v["open"] else version_file(e["id"], sb)))
+    return v
+
+
+def version_open():
+    """The version that is open, as a page is told it: its id, or "" for a film with one version."""
+    v = versions_at(board_dir())
+    return v["open"] if v and len(v["list"]) > 1 else ""
+
+
+def other_versions():
+    """The film's versions that are not open, each with its board as its file holds it (None for a file that cannot be
+    read) -> [(its line of the list, its board), …]"""
+    v, out = versions_at(board_dir()), []
+    for e in v["list"] if v else []:
+        if e["id"] == v["open"]:
+            continue
+        try:
+            with open(version_file(e["id"]), encoding="utf-8") as f:
+                b = json.load(f)
+            b = b if isinstance(b, dict) and isinstance(b.get("cards"), dict) else None
+        except (OSError, ValueError):
+            b = None
+        out.append((e, b))
+    return out
+
+
+def other_cards():
+    """The cards of the versions that are not open: their pictures lie in the same folder as the open version's, and
+    belong to them. -> (their ids, the names of versions whose file cannot be read)"""
+    ids, unread = set(), []
+    for e, b in other_versions():
+        if b is None:
+            unread.append(e["name"])
+        else:
+            ids |= {str(cid) for cid in b["cards"]}
+    return ids, unread
+
+
+def versions_mend():
+    """Finishes a switch to another version that was cut short (version_switch). The switch writes down where it comes
+    from ("from" in versions.json), then puts the chosen version's file in board.json's place, then takes the note out
+    again: with the note still there, the last two steps are made now. Called with V2LOCK held."""
+    try:
+        with open(versions_file(), encoding="utf-8") as f:
+            v = json.load(f)
+        if not isinstance(v, dict) or "from" not in v:
+            return
+        vid, was = str(v["open"]), str(v["from"])
+        waiting, kept = version_file(vid), version_file(was)
+    except (OSError, ValueError, KeyError, TypeError):
+        return
+    board = os.path.join(board_dir(), "board.json")
+    if os.path.isfile(waiting):
+        if os.path.isfile(kept):             # the version that was open is safe among the others: the chosen one takes its place
+            os.replace(waiting, board)
+            SEEN[board] = file_hash(board)
+        else:                                # it is not: board.json still is that version, and stays the open one
+            v["open"] = was
+    del v["from"]
+    versions_write(v)
+
+
+def version_switch(v, vid):
+    """Puts another version in board.json's place (V2LOCK held; v: versions_at). In steps that lose nothing wherever they
+    are cut: the open version is copied to its place among the others; versions.json says which one is open now, and
+    where the switch came from; the chosen one's file becomes board.json; the note comes out again (versions_mend
+    finishes a switch that stopped before that). -> None, or what went wrong"""
+    board, was = os.path.join(board_dir(), "board.json"), v["open"]
+    try:
+        with open(version_file(vid), encoding="utf-8") as f:
+            good = json.load(f).get("v") == 2
+    except (OSError, ValueError, AttributeError):
+        good = False
+    if not good:
+        return "That version's file cannot be read."
+    os.makedirs(os.path.join(board_dir(), "versions"), exist_ok=True)
+    kept = version_file(was)
+    for _ in range(5):                       # a copy of board.json as it is now: once more if something wrote it meanwhile
+        shutil.copyfile(board, kept + ".tmp")
+        if file_hash(kept + ".tmp") == file_hash(board):
+            break
+    os.replace(kept + ".tmp", kept)
+    versions_write({"open": vid, "from": was, "list": v["list"]})
+    os.replace(version_file(vid), board)
+    versions_write({"open": vid, "list": v["list"]})
+    SEEN[board] = file_hash(board)
+    return None
+
+
+def new_card_id(taken):
+    """A new card id, made as the page makes them (newId in js/base.js): the time, and a little chance."""
+    digits = "0123456789abcdefghijklmnopqrstuvwxyz"
+    b36 = lambda n: (b36(n // 36) if n >= 36 else "") + digits[n % 36]
+    while True:
+        cid = "c" + b36(int(time.time() * 1000)) + b36(int.from_bytes(os.urandom(2), "big") % 1296)
+        if cid not in taken:
+            taken.add(cid)
+            return cid
+
+
+def version_copy(b, taken):
+    """A board once more, for a new version: every picture its frames show and every one on its wall gets a new id, and
+    its file is copied (the bin stays behind). taken: the ids in use. -> the new board"""
+    b = json.loads(json.dumps(b))
+    frames = [f for s in b["shots"] for f in (s.get("beats") or [s])]
+    new, d, made = {}, os.path.join(board_dir(), "cards"), []
+    for cid in [c for f in frames for c in f["cards"].values()] + b["wall"]:
+        new[cid] = new_card_id(taken)
+    try:
+        for old, cid in new.items():
+            if os.path.isfile(os.path.join(d, old + ".png")):
+                made.append(os.path.join(d, cid + ".png"))
+                shutil.copy2(os.path.join(d, old + ".png"), made[-1])   # with its time: a colour frame knows its drawing by it ("src")
+    except OSError:
+        for path in made:                    # no half a version: the copies made so far go again
+            try:
+                os.remove(path)
+            except OSError:
+                pass
+        raise
+    cards = {}
+    for old, cid in new.items():
+        c = dict(b["cards"][old])
+        was, _, state = str(c.get("src", "")).partition("@")
+        if was in new:                       # made from a drawing that came along: from its copy now
+            c["src"] = new[was] + "@" + state
+        cards[cid] = c
+    b["cards"] = cards
+    for f in frames:
+        f["cards"] = {k: new[c] for k, c in f["cards"].items()}
+    b["wall"], b["bin"] = [new[c] for c in b["wall"]], []
+    return b
+
+
+def version_new(name):
+    """A new version: a copy of the open one, with copies of its pictures. It is the open one from then on; the version
+    that was open stays as it was, among the others. Without a name it is "Version N". A film that had no versions has
+    two afterwards: what it was ("Version 1"), and the new one. V2LOCK held."""
+    name = " ".join(name.split())[:VNAME]
+    try:
+        with open(os.path.join(board_dir(), "board.json"), encoding="utf-8") as f:
+            b = v2_check(json.load(f))
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return {"error": "The board has not been saved yet."}
+    v = versions_at(board_dir()) or {"open": "v1", "list": [{"id": "v1", "name": "Version 1"}]}
+    names = [e["name"] for e in v["list"]]
+    if name.lower() in [n.lower() for n in names]:
+        return {"error": "Another version has that name."}
+    if len(v["list"]) >= VMOST:
+        return {"error": "A film can have %d versions." % VMOST}
+    vid = free_version_id([e["id"] for e in v["list"]])
+    try:
+        nb = version_copy(b, set(b["cards"]) | other_cards()[0] | set(v2_files()))
+        os.makedirs(os.path.join(board_dir(), "versions"), exist_ok=True)
+        path = version_file(vid)
+        with open(path + ".tmp", "w", encoding="utf-8") as f:
+            json.dump(nb, f, indent=1, ensure_ascii=False)
+        os.replace(path + ".tmp", path)
+    except OSError as e:
+        return {"error": "The new version could not be written: %s" % (e.strerror or e)}
+    v["list"].append({"id": vid, "name": name or free_version_name(names, len(v["list"]) + 1)})
+    versions_write({"open": v["open"], "list": v["list"]})
+    err = version_switch(v, vid)
+    return {"error": err} if err else {"opened": vid}
+
+
+def version_use(vid):
+    """Another version opens. V2LOCK held."""
+    v = versions_at(board_dir())
+    if not v or not any(e["id"] == vid for e in v["list"]):
+        return {"error": "That version is not there any more."}
+    err = version_switch(v, vid) if vid != v["open"] else None
+    return {"error": err} if err else {"opened": vid}
+
+
+def version_rename(vid, name):
+    name = " ".join(name.split())[:VNAME]
+    v = versions_at(board_dir())
+    e = next((e for e in v["list"] if e["id"] == vid), None) if v else None
+    if not e:
+        return {"error": "That version is not there any more."}
+    if not name:
+        return {"error": "Give the version a name."}
+    if any(o is not e and o["name"].lower() == name.lower() for o in v["list"]):
+        return {"error": "Another version has that name."}
+    e["name"] = name
+    versions_write({"open": v["open"], "list": v["list"]})
+    return {}
+
+
+def version_delete(vid):
+    """A version goes. Its board file moves to storyboard/versions/deleted/ and its pictures stay in storyboard/cards:
+    both wait there until the bin is cleaned up (v2_clean), like a card that was thrown away. If it was the open one,
+    the version before it opens. With one version left, the film is a film without versions again. V2LOCK held."""
+    v = versions_at(board_dir())
+    if not v or not any(e["id"] == vid for e in v["list"]):
+        return {"error": "That version is not there any more."}
+    if len(v["list"]) < 2:
+        return {"error": "This is the film's only version."}
+    opened = None
+    if vid == v["open"]:
+        i = [e["id"] for e in v["list"]].index(vid)
+        opened = v["list"][i - 1 if i else 1]["id"]
+        err = version_switch(v, opened)
+        if err:
+            return {"error": err}
+        v["open"] = opened
+    gone = os.path.join(board_dir(), "versions", "deleted")
+    os.makedirs(gone, exist_ok=True)
+    to = next(p for p in (os.path.join(gone, "%s%s.json" % (vid, "" if n == 1 else "_%d" % n)) for n in range(1, 10000)) if not os.path.exists(p))
+    os.replace(version_file(vid), to)
+    v["list"] = [e for e in v["list"] if e["id"] != vid]
+    if len(v["list"]) > 1:
+        versions_write({"open": v["open"], "list": v["list"]})
+    else:
+        try:
+            os.remove(versions_file())
+        except OSError:
+            pass
+    return {"opened": opened} if opened else {}
+
+
+def version_board(vid):
+    """A version's board, only read: to compare it with the open one. -> "board", its "name", "files" (all versions'
+    pictures lie in one folder), what its render rows show, and "marks": for each card of this version and of the open
+    one a mark of what its picture holds, so that two cards with the same picture can be told."""
+    with V2LOCK:
+        v = versions_at(board_dir())
+        e = next((e for e in v["list"] if e["id"] == vid), None) if v else None
+        if not e:
+            return {"error": "That version is not there any more."}
+        try:
+            boards = []
+            for path in dict.fromkeys((os.path.join(board_dir(), "board.json") if vid == v["open"] else version_file(vid), os.path.join(board_dir(), "board.json"))):
+                with open(path, encoding="utf-8") as f:
+                    boards.append(v2_check(json.load(f)))
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            return {"error": "That version's file cannot be read."}
+        marks = {}
+        for b in boards:
+            for cid in b["cards"]:
+                h = file_hash(os.path.join(board_dir(), "cards", cid + ".png"))
+                if h:
+                    marks[cid] = h[:16]
+    return {"board": boards[0], "name": e["name"], "files": v2_files(), "renders": v2_renders(boards[0]), "marks": marks}
+
+
+def v2_version(body):
+    """The page's work on versions. One of: "new": a name, or "" -> a copy of the open version, which opens; "use": an
+    id -> that version opens; "rename": an id, with "name"; "delete": an id; "board": an id -> that version's board,
+    only read. All but the last answer with "versions": the list as it is now (None once the film has one version), and
+    "opened": the version that is open now, if another one than before."""
+    if "board" in body:
+        return version_board(str(body["board"]))
+    with V2LOCK:
+        versions_mend()
+        if "new" in body:
+            out = version_new(str(body["new"] or ""))
+        elif "use" in body:
+            out = version_use(str(body["use"]))
+        elif "rename" in body:
+            out = version_rename(str(body["rename"]), str(body.get("name", "")))
+        elif "delete" in body:
+            out = version_delete(str(body["delete"]))
+        else:
+            return {"error": "Nothing was asked."}
+        return out if out.get("error") else dict(out, versions=versions_state())
+
+
+# ---------- what the film holds (the Files view) ----------
+# The Files view says where everything of the open film lies: for each row of the board how many pictures it has, how
+# large they are and in which folder; then the music; then whatever else lies in the film's folder. Nothing here writes.
+# Who made a picture is written down nowhere, so the view says only what the kind of a row tells: drawn, made by the
+# image model, or put there by another program.
+HOLDS_MOST = 20000                           # the files looked at for one answer; a folder with more is not counted to its end
+HOLDS_LINES = 60                             # the lines an opened folder shows
+
+
+def own_folder(parent, name):
+    """Is this entry of a film's folder one of the board's own folders (storyboard, music, shots)? Where a folder is found
+    under any capitals (Windows, most Macs), "Storyboard" is the board's folder too."""
+    if name in SERVED:
+        return True
+    if name.lower() not in SERVED:
+        return False
+    try:
+        return os.path.samefile(os.path.join(parent, name), os.path.join(parent, name.lower()))
+    except OSError:
+        return False
+
+
+def folder_facts(folder, left, skip=(), prune=()):
+    """Everything a folder holds, with what lies deeper -> {"n": files, "bytes": their size, "changed": when the newest
+    one changed (s), "parts": the same three for each of the folder's own entries, by name, with "dir" for a folder}.
+    left: a list of one number, the files that may still be looked at; when it runs out, counting stops and "more" says
+    so. skip: files counted elsewhere; prune: folders counted elsewhere (both as os.path.normcase writes them)."""
+    out = {"n": 0, "bytes": 0, "changed": 0, "parts": {}}
+    base = len(folder.rstrip("\\/")) + 1
+    for root, dirs, names in os.walk(folder):
+        dirs[:] = sorted(d for d in dirs if os.path.normcase(os.path.join(root, d)) not in prune)
+        for name in sorted(names):
+            path = os.path.join(root, name)
+            if os.path.normcase(path) in skip or name.lower() in ("thumbs.db", "desktop.ini"):
+                continue
+            if left[0] <= 0:
+                out["more"] = True
+                return out
+            left[0] -= 1
+            try:
+                st = os.stat(path)
+            except OSError:
+                continue
+            first = path[base:].split(os.sep, 1)
+            part = out["parts"].setdefault(first[0], {"n": 0, "bytes": 0, "changed": 0, "dir": len(first) > 1})
+            for d in (out, part):
+                d["n"] += 1
+                d["bytes"] += st.st_size
+                d["changed"] = max(d["changed"], int(st.st_mtime))
+    return out
+
+
+def v2_holds(body):
+    """What the open film holds on the disk. -> "path": the film's folder; "tool": what the computer's file manager is
+    called; then three lists of rows, "pictures" (the board's rows, the wall, the bin), "music" and "other" (what else
+    lies in the folder). A row: "name", "kind", "n" things of "of" places ("unit" says what a thing is), "bytes",
+    "changed", "where" (the folders down to it, inside the film) and "show" (the folder its button opens), and "items":
+    its lines when it is opened. "more": the folder is so large that not everything was counted."""
+    try:
+        with open(os.path.join(board_dir(), "board.json"), encoding="utf-8") as f:
+            b = v2_check(json.load(f))
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        b = None                             # not saved yet
+    left, counted = [HOLDS_MOST], set()
+    total = lambda items: {"bytes": sum(i["bytes"] for i in items), "changed": max([i["changed"] for i in items] or [0])}
+
+    def direct(folder, want=None):           # the files that lie in a folder itself: name -> size and date
+        got = {}
+        try:
+            with os.scandir(folder) as found:
+                for e in found:
+                    if e.is_file() and e.name.lower() not in ("thumbs.db", "desktop.ini") and (want is None or want(e.name)):
+                        st = e.stat()
+                        got[e.name] = {"bytes": st.st_size, "changed": int(st.st_mtime)}
+                        counted.add(os.path.normcase(e.path))
+        except OSError:
+            pass
+        return got
+
+    def rest(folder, name, prune=()):        # what a folder of the board holds besides what was counted: a row, or nothing
+        f = folder_facts(os.path.join(ROOT, folder), left, counted, {os.path.normcase(os.path.join(ROOT, *p.split("/"))) for p in prune})
+        return [dict(lines(f), key="rest-" + folder, name=name, kind="folder", tip="Files in this folder that the board does not use", n=f["n"], unit="file",
+                     bytes=f["bytes"], changed=f["changed"], where=[folder], show=folder)] if f["n"] else []
+
+    def lines(f):                            # an opened folder: its own entries, folders first
+        parts = sorted(f["parts"].items(), key=lambda kv: (not kv[1]["dir"], kv[0].lower()))
+        out = {"items": [{"name": k, "dir": v["dir"], "n": v["n"], "bytes": v["bytes"], "changed": v["changed"]} for k, v in parts[:HOLDS_LINES]]}
+        if len(parts) > HOLDS_LINES:
+            out["cut"] = len(parts) - HOLDS_LINES
+        return out
+
+    pics = {n[:-4]: v for n, v in direct(os.path.join(board_dir(), "cards"), lambda n: n.lower().endswith(".png") and bool(ID.match(n[:-4]))).items()}
+    shots = b["shots"] if b else []
+    wide = max(2, len(str(len(shots))))
+    places = []                              # every place a picture can be in: a shot, or each frame of a shot that has frames
+    for i, s in enumerate(shots):
+        label = "%s %s" % (str(i + 1).zfill(wide), s["name"])
+        beats = s["beats"] if len(s.get("beats") or []) > 1 else None
+        for k, f in enumerate(beats or [s]):
+            places.append((label + (" · frame %d" % (k + 1) if beats else ""), f["cards"]))
+    cards_at = ["storyboard", "cards"]
+    pictures = []
+    for r in b["rows"] if b else []:
+        row = {"key": "row-" + r["key"], "name": r["name"], "kind": r["type"], "on": r.get("on") is not False}
+        if r["type"] == "render":            # what another program put into shots/<shot>/<row key>/: per shot the file the row shows
+            items, kinds = [], set()
+            for i, s in enumerate(shots):
+                folder = render_dir(s["id"], r["key"])
+                path, files, other, seq = newest_file(folder)
+                if not path:
+                    continue
+                inside = direct(folder)
+                items.append(dict(total(list(inside.values())), name="%s %s" % (str(i + 1).zfill(wide), s["name"]), file=os.path.basename(path),
+                                  more=len(inside) - 1, where=["shots", s["id"], r["key"]], show="shots/%s/%s" % (s["id"], r["key"])))
+                kinds.add("clip" if seq or path.lower().endswith(VIDEO) else "picture")
+            row.update(total(items), n=len(items), of=len(shots), unit=kinds.pop() if len(kinds) == 1 else "file" if kinds else "clip",
+                       where=["shots", "each shot", r["key"]], show="shots", items=items)
+        else:
+            items, src = [], 0
+            for label, cards in places:
+                cid = cards.get(r["key"])
+                if cid in pics:
+                    items.append(dict(pics[cid], name=label, file=cid + ".png", where=cards_at))
+                    src += 1 if b["cards"][cid].get("src") else 0
+            row.update(total(items), n=len(items), of=len(places), unit="drawing" if r["type"] == "drawing" else "picture",
+                       where=cards_at, show="storyboard/cards", items=items)
+            if r["type"] == "colour":
+                row["src"] = src             # how many of them say which drawing they were made from
+        pictures.append(row)
+    if b:
+        held = {r["key"]: r["type"] for r in b["rows"]}
+        sheet = lambda cid, i: b["cards"][cid].get("name") or " ".join(b["cards"][cid].get("text", "").split())[:60] or "Sheet %d" % (i + 1)
+        items = [dict(pics[cid], name=sheet(cid, i), file=cid + ".png", where=cards_at) for i, cid in enumerate(b["wall"]) if cid in pics]
+        if items:
+            pictures.append(dict(total(items), key="wall", name="On the wall", kind="wall", n=len(items), unit="sheet", where=cards_at, show="storyboard/cards", items=items,
+                                 made=sorted({held.get(b["cards"][cid]["row"], "drawing") for cid in b["wall"] if cid in pics}, reverse=True)))
+        used = {cid for _, cards in places for cid in cards.values()} | set(b["wall"])
+        theirs = []                          # the film's other versions keep their pictures in the same folder
+        for e, ob in other_versions():
+            ids = set((ob or {}).get("cards", {}))
+            mine = [pics[cid] for cid in sorted(ids) if cid in pics and cid not in used]
+            used |= ids
+            if mine:
+                theirs.append(dict(total(mine), name=e["name"], says="%d picture%s" % (len(mine), "" if len(mine) == 1 else "s"), n=len(mine), where=cards_at))
+        if theirs:
+            pictures.append(dict(total(theirs), key="versions", name="Other versions", kind="versions", n=sum(i["n"] for i in theirs), unit="picture",
+                                 tip="The pictures of this film's other versions. All versions keep their pictures in one folder.",
+                                 where=cards_at, show="storyboard/cards", items=theirs))
+        items = [dict(pics[cid], name=sheet(cid, i) if cid in b["cards"] else "No longer on the board", file=cid + ".png", where=cards_at)
+                 for i, cid in enumerate(c for c in sorted(pics) if c not in used)]
+        if items:
+            pictures.append(dict(total(items), key="bin", name="In the bin", kind="bin", note="until you clean up", n=len(items), unit="picture",
+                                 tip="What was thrown away, and pictures that are no longer on the board. Clean up, in the bin, deletes them.",
+                                 where=cards_at, show="storyboard/cards", items=items))
+
+    music = []
+    sound = lambda n: n.lower().endswith((".mp3", ".wav"))
+    found = direct(os.path.join(ROOT, "music"), sound)
+    if found:
+        plays = {b["music"]: "plays under the film", b["music_base"]: "the track the parts are laid over"} if b else {}
+        items = [dict(v, name=n, note=plays.get("music/" + n, "")) for n, v in sorted(found.items(), key=lambda kv: kv[0].lower())]
+        music.append(dict(total(items), key="tracks", name="Tracks", kind="tracks", n=len(items), unit="track", where=["music"], show="music", items=items))
+    found = direct(PARTS, sound)
+    if found:
+        takes = {}                           # part id -> its takes
+        for n in found:
+            m = re.match(r"(.+)_(\d+)(hq)?\.mp3$", n)
+            takes.setdefault(m.group(1) if m else "", []).append(n)
+        items = []
+        for k, q in enumerate(b["parts"] if b else []):
+            mine = takes.pop(q["id"], [])
+            if mine:
+                pick = os.path.basename(q["pick"]) if os.path.basename(q["pick"]) in mine else max(mine, key=lambda n: found[n]["changed"])
+                items.append(dict(total([found[n] for n in mine]), name=q["name"] or "Part %d" % (k + 1), file=pick, more=len(mine) - 1,
+                                  note="in the film" if os.path.basename(q["pick"]) in mine else ""))
+        loose = [n for mine in takes.values() for n in mine]
+        if loose:
+            items.append(dict(total([found[n] for n in loose]), name="Of parts that are gone", file=sorted(loose)[0], more=len(loose) - 1))
+        music.append(dict(total(list(found.values())), key="parts", name="Parts", kind="parts", n=len(found), unit="take", where=["music", "parts"], show="music/parts", items=items))
+
+    other = []
+    path = os.path.join(board_dir(), "board.json")
+    if os.path.isfile(path):
+        st = os.stat(path)
+        counted.add(os.path.normcase(path))
+        other.append({"key": "board", "name": "The board", "kind": "board", "note": "shots, words, timing", "tip": "The film itself: its shots, their words and their timing, and which picture belongs where", "n": 1, "unit": "small file",
+                      "bytes": st.st_size, "changed": int(st.st_mtime), "where": ["storyboard"], "show": "storyboard"})
+    vfiles = direct(os.path.join(board_dir(), "versions"), lambda n: n.lower().endswith(".json"))   # the other versions, one small file each
+    lies = os.path.isdir(os.path.join(board_dir(), "versions"))
+    if os.path.isfile(versions_file()):      # and the list of their names
+        st = os.stat(versions_file())
+        counted.add(os.path.normcase(versions_file()))
+        vfiles["versions.json"] = {"bytes": st.st_size, "changed": int(st.st_mtime)}
+    if vfiles:
+        other.append(dict(total(list(vfiles.values())), key="vfiles", name="Versions", kind="board", note="the film's other cuts",
+                          tip="The film's other versions, one small file each with its shots, words and timing, and the list of their names",
+                          n=len(vfiles), unit="small file", where=["storyboard", "versions"] if lies else ["storyboard"], show="storyboard/versions" if lies else "storyboard"))
+    f = folder_facts(os.path.join(board_dir(), "export"), left)
+    if f["n"]:
+        other.append(dict(lines(f), key="export", name="Exports", kind="folder", n=f["n"], unit="file", bytes=f["bytes"], changed=f["changed"],
+                          where=["storyboard", "export"], show="storyboard/export"))
+    other += rest("storyboard", "More in storyboard", ["storyboard/export"]) + rest("music", "More in music") + rest("shots", "More in shots")
+    single = {}
+    try:
+        with os.scandir(ROOT) as found:
+            entries = sorted(found, key=lambda e: e.name.lower())
+    except OSError:
+        entries = []
+    for e in entries:
+        if own_folder(ROOT, e.name) or e.name.startswith(".") or e.name.lower() in ("thumbs.db", "desktop.ini"):
+            continue
+        try:
+            if e.is_dir():
+                f = folder_facts(e.path, left)
+                other.append(dict(lines(f), key="dir-" + e.name, name=e.name, kind="film" if has_board(e.path) else "folder", n=f["n"], unit="file",
+                                  bytes=f["bytes"], changed=f["changed"], where=[e.name], show=e.name))
+            else:
+                st = e.stat()
+                single[e.name] = {"name": e.name, "dir": False, "n": 1, "bytes": st.st_size, "changed": int(st.st_mtime)}
+        except OSError:
+            pass
+    if single:
+        items = list(single.values())
+        other.append(dict(total(items), key="single", name="Single files", kind="folder", n=len(items), unit="file", where=[], show="",
+                          items=items[:HOLDS_LINES], cut=max(0, len(items) - HOLDS_LINES)))
+    named = {e.name.lower(): e.name for e in entries if own_folder(ROOT, e.name)}   # the board's own folders as they are written on the disk
+    written = lambda where: [named.get(where[0], where[0])] + where[1:] if where else where
+    for r in pictures + music + other:
+        r["where"] = written(r["where"])
+        for it in r.get("items", []):
+            if "where" in it:
+                it["where"] = written(it["where"])
+    return {"path": ROOT, "sep": os.sep, "tool": "Explorer" if os.name == "nt" else "Finder" if sys.platform == "darwin" else "the file manager",
+            "saved": b is not None, "pictures": pictures, "music": music, "other": other, "more": left[0] <= 0}
+
+
+def v2_show(body):
+    """The computer's own file manager, opened at a folder of the open film. "path": the folder's place inside the film,
+    as the Files view names it ("storyboard/cards"); nothing: the film's folder itself. Only a folder that is there, and
+    none outside the film."""
+    names = [p for p in str(body.get("path", "")).replace("\\", "/").split("/") if p]
+    path = os.path.join(ROOT, *names) if names else ROOT
+    root, real = os.path.normcase(os.path.realpath(ROOT)), os.path.normcase(os.path.realpath(path))
+    if ".." in names or not (real == root or real.startswith(root.rstrip("\\/") + os.sep)):
+        return {"error": "That folder is not part of this film."}
+    if not os.path.isdir(path):
+        return {"error": "That folder is not there yet."}
+    show_folder(path)
+    return {"path": path}
 
 
 # ---------- projects ----------
@@ -1839,6 +2547,216 @@ def has_board(folder):
     return any(os.path.isfile(os.path.join(folder, "storyboard", *p)) for p in (("board.json",), ("v2", "board.json"), ("board_first_version.json",)))
 
 
+# ---------- open and save as ----------
+# The window that opens a film, or saves it under a name, is built like the computer's own file window (js/files.js):
+# places at the left, what a folder holds in a list, and at the top a path to copy or to paste. A film is a folder, and
+# it shows as one line with its first picture: nobody has to look into it to open it.
+def shell_folder(csidl):
+    """One of Windows' own folders by its number (0x10: the Desktop), or "" where Windows cannot say."""
+    try:
+        import ctypes
+        buf = ctypes.create_unicode_buffer(260)
+        if ctypes.windll.shell32.SHGetFolderPathW(None, csidl, None, 0, buf) == 0 and os.path.isdir(buf.value):
+            return os.path.normpath(buf.value)
+    except Exception:
+        pass
+    return ""
+
+
+def downloads_folder():
+    """Where downloads go: Windows keeps a Downloads folder that was moved in its registry; else it is in the home folder."""
+    if os.name == "nt":
+        try:
+            import winreg
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders") as k:
+                path = os.path.normpath(os.path.expandvars(winreg.QueryValueEx(k, "{374DE290-123F-4565-9164-39C4925E467B}")[0]))
+            if os.path.isabs(path) and os.path.isdir(path):
+                return path
+        except Exception:
+            pass
+    return os.path.join(os.path.expanduser("~"), "Downloads")
+
+
+def drives():
+    """The computer's drives, named the way its own file window names them: [(path, name)]."""
+    if os.name != "nt":
+        return [("/", "Computer")]
+    out = []
+    try:
+        import ctypes
+        k = ctypes.windll.kernel32
+        bits = k.GetLogicalDrives()
+        for n in range(26):
+            root = "%s:\\" % chr(65 + n)
+            kind = k.GetDriveTypeW(root) if bits >> n & 1 else 0   # 2: a stick or a card, 3: a disk, 4: a network drive
+            if kind not in (2, 3, 4):
+                continue
+            label = ctypes.create_unicode_buffer(261)
+            if kind == 3:                    # only a disk is asked for its name: a card reader without a card can make Windows wait
+                k.GetVolumeInformationW(root, label, 261, None, None, None, None, 0)
+            out.append((root, "%s (%s)" % (label.value or {2: "USB Drive", 3: "Local Disk", 4: "Network Drive"}[kind], root[:2])))
+    except Exception:
+        out = [(d, "Local Disk (%s)" % d[:2]) for d in ("%s:\\" % c for c in "CDEFGHIJKLMNOPQRSTUVWXYZ") if os.path.isdir(d)]
+    return out
+
+
+def places():
+    """The places at the left of the window: the Desktop, Documents and Downloads, then the drives."""
+    home, docs = os.path.expanduser("~"), films_home()
+    known = (("Desktop", "desktop", (shell_folder(0x10) if os.name == "nt" else "") or os.path.join(home, "Desktop")),
+             ("Home" if os.path.normcase(docs) == os.path.normcase(home) else "Documents", "documents", docs),
+             ("Downloads", "downloads", downloads_folder()))
+    return ([{"name": n, "kind": k, "path": os.path.normpath(p)} for n, k, p in known if p and os.path.isdir(p)]
+            + [{"name": n, "kind": "drive", "path": p} for p, n in drives()])
+
+
+def film_facts(folder):
+    """What the window says about a film in its one line: when it was last changed, how many shots it has, how long it is,
+    and the card that is its first picture. Read from the film's own file; {} where there is none to read."""
+    out = {}
+    try:
+        path = os.path.join(folder, "storyboard", "board.json")
+        st = os.stat(path)
+        out["changed"] = int(st.st_mtime)
+        if st.st_size > 8 << 20:
+            return out
+        with open(path, encoding="utf-8") as f:
+            b = json.load(f)
+        shots = b.get("shots") if isinstance(b, dict) and b.get("v") == 2 else None
+        if not isinstance(shots, list):       # a board of the first version: it is brought over when it is opened
+            return out
+        out["shots"], out["dur"] = len(shots), round(sum(float(s.get("dur", 0)) for s in shots), 2)
+        v = versions_at(os.path.join(folder, "storyboard"))
+        if v and len(v["list"]) > 1:
+            out["versions"] = len(v["list"])
+        rows = [r.get("key") for r in b.get("rows", []) if r.get("type") in ("drawing", "colour")]   # the sketch first, then the colours
+        for s in shots[:24]:                 # the first shot that has a picture
+            frames = s["beats"] if s.get("beats") else [s]
+            cid = next((fr["cards"][k] for fr in frames for k in rows if k in (fr.get("cards") or {})), None)
+            if cid and ID.match(str(cid)) and os.path.isfile(os.path.join(folder, "storyboard", "cards", cid + ".png")):
+                out["thumb"] = cid
+                break
+    except (OSError, ValueError, TypeError, AttributeError, KeyError):
+        pass
+    return out
+
+
+def film_picture(folder, cid):
+    """The file of a film's card, for the small picture in the window's list. Only ever a card of a folder that holds a
+    storyboard: the page names the folder and the card, and nothing else can be asked for this way."""
+    if not ID.match(cid or "") or not os.path.isabs(folder) or not has_board(folder):
+        return None
+    path = os.path.join(folder, "storyboard", "cards", cid + ".png")
+    return path if os.path.isfile(path) else None
+
+
+def films_inside(folder):
+    """How many films lie in a film's own folder: variants that were made there as folders of their own."""
+    n = 0
+    try:
+        with os.scandir(folder) as inner:
+            for k, e in enumerate(inner):
+                if k >= 200:
+                    break
+                if not own_folder(folder, e.name) and not e.name.startswith(".") and e.is_dir() and has_board(e.path):
+                    n += 1
+    except OSError:
+        pass
+    return n
+
+
+def as_written(path):
+    """A path with its folders' names as they are really written. Windows finds a folder under any capitals, so a path
+    typed by hand may have others: the window shows, and copies, the real ones. Any other path comes back as it is."""
+    drive, rest = os.path.splitdrive(path)
+    if os.name != "nt" or not re.match(r"^[A-Za-z]:$", drive):
+        return path
+    out = drive.upper() + os.sep
+    for part in [p for p in rest.split(os.sep) if p]:
+        try:
+            names = os.listdir(out)
+        except OSError:
+            return path
+        out = os.path.join(out, next((n for n in names if n.lower() == part.lower()), part))
+    return out
+
+
+def films_in(body):
+    """What the Open and Save as window lists. "path": a folder -> the folders and the films in it; no path -> the films
+    opened before. A film is one line. A path that leads to a film itself (typed or pasted, say) shows the folder the film
+    lies in, and "pick" says which line it is; with "inside" it shows the film's own folder, for the films that lie in it."""
+    path = str(body.get("path", "")).strip().strip('"')
+    out = {"places": places(), "sep": os.sep}
+    mine = os.path.normcase(ROOT) if ROOT else None
+    if not path:
+        items = []
+        for r in settings()["recent"]:
+            it = {"name": os.path.basename(r), "path": r, "film": True, "there": os.path.isdir(r), "where": os.path.dirname(r)}
+            if it["there"]:
+                it.update(film_facts(r))
+            if os.path.normcase(r) == mine:
+                it["open"] = True
+            items.append(it)
+        return dict(out, path="", name="Recent", parent=None, items=items, pick="")
+    path = os.path.normpath(path)
+    if not os.path.isabs(path) or not os.path.isdir(path):
+        return {"error": "That folder does not exist.", "missing": True}
+    if body.get("typed"):
+        path = as_written(path)
+    pick, inside = "", bool(body.get("inside")) and has_board(path)
+    if has_board(path) and not inside and os.path.dirname(path) != path:
+        pick, path = path, os.path.dirname(path)
+    folders, films = [], []
+    try:
+        with os.scandir(path) as there:
+            for e in there:
+                try:
+                    if not e.is_dir() or e.name.startswith((".", "$")) or e.name in ("__pycache__", "System Volume Information"):
+                        continue
+                    st = e.stat(follow_symlinks=False)
+                    if getattr(st, "st_file_attributes", 0) & 6:   # hidden, or Windows' own (see list_dirs)
+                        continue
+                except OSError:
+                    continue
+                if inside and own_folder(path, e.name):   # a film's own folders are not places for another film
+                    continue
+                d = {"name": e.name, "path": e.path, "film": has_board(e.path), "changed": int(st.st_mtime)}
+                (films if d["film"] else folders).append(d)
+    except OSError as e:
+        return {"error": "This folder cannot be opened (%s)." % (e.strerror or e)}
+    folders.sort(key=lambda d: d["name"].lower())
+    films.sort(key=lambda d: d["name"].lower())
+    for n, d in enumerate(films):
+        if n < 60:                           # each film's own file is read for its line: enough for any folder of films
+            d.update(film_facts(d["path"]))
+            d["inside"] = films_inside(d["path"])
+        if os.path.normcase(d["path"]) == mine:
+            d["open"] = True
+    parent = os.path.dirname(path)
+    return dict(out, path=path, name=os.path.basename(path) or path, parent=None if parent == path else parent,
+                items=folders + films, pick=pick, inside=inside)
+
+
+def new_folder(body):
+    """Makes a folder ("New folder" in the Save as window). -> its path."""
+    path = os.path.normpath(str(body.get("path", "")).strip().strip('"'))
+    name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "", str(body.get("name", ""))).strip(" .")[:60]
+    if not name:
+        return {"error": "Give the folder a name."}
+    if name.split(".")[0].lower() in RESERVED:   # con, aux, nul …: Windows keeps these names for itself, and what gets one is hard to open or to remove
+        return {"error": "Windows keeps the name “%s” for itself. Choose another name." % name}
+    if not os.path.isabs(path) or not os.path.isdir(path):
+        return {"error": "That folder does not exist."}
+    new = os.path.join(path, name)
+    if os.path.exists(new):
+        return {"error": "A folder with that name is already there."}
+    try:
+        os.mkdir(new)
+    except OSError as e:
+        return {"error": "The folder could not be made here (%s)." % (e.strerror or e)}
+    return {"path": new}
+
+
 # ---------- music ----------
 KEYS = [n + " " + m for m in ("major", "minor") for n in ("C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B")]
 
@@ -1962,6 +2880,8 @@ def v2_take_remove(body):
             return {"error": "The board has not been saved yet."}
         if any(isinstance(q, dict) and q.get("pick") == f for q in b.get("parts") or []):
             return {"error": "That take is in use in the film."}
+        if any(isinstance(q, dict) and q.get("pick") == f for _e, ob in other_versions() for q in ((ob or {}).get("parts") or [])):
+            return {"error": "That take is in use in another version of the film."}
         gone = os.path.join(PARTS, "removed")
         os.makedirs(gone, exist_ok=True)
         try:
@@ -2229,6 +3149,13 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(200, setup_state())
             if path == "/api/project":
                 return self.reply(200, project_state())
+            if path == "/api/thumb":         # a film's first picture, for its line in the Open window
+                q = urllib.parse.parse_qs(self.path.partition("?")[2])
+                pic = film_picture(q.get("path", [""])[0], q.get("card", [""])[0])
+                if not pic:
+                    return self.reply(404, {"error": "not found"})
+                with open(pic, "rb") as f:
+                    return self.reply(200, f.read(), "image/png")
             if path == "/api/status":
                 return self.reply(200, dict(board_status(), open_as=open_as()))
             if path == "/api/inflight":
@@ -2243,7 +3170,8 @@ class Handler(BaseHTTPRequestHandler):
                 with AtWork():               # the first open of a project writes its board, so the project stays the open one meanwhile
                     b, fresh = v2_read()     # root: the page sends it back with all it writes, see do_POST
                     return self.reply(200, {"board": b, "files": v2_files(), "project": os.path.basename(ROOT), "root": ROOT, "imported": fresh,
-                                            "looks": v2_looks(), "tracks": music_list(), "renders": v2_renders(b), "folders": render_folders()})
+                                            "looks": v2_looks(), "tracks": music_list(), "renders": v2_renders(b), "folders": render_folders(),
+                                            "versions": versions_state()})
             self.reply(404, {"error": "not found"})
         except (ConnectionError, BrokenPipeError):
             pass
@@ -2261,6 +3189,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(200, open_project(json.loads(raw)))
             if self.path == "/api/dirs":
                 return self.reply(200, list_dirs(str(json.loads(raw).get("path", ""))))
+            if self.path == "/api/films":
+                return self.reply(200, films_in(json.loads(raw)))
+            if self.path == "/api/newfolder":
+                return self.reply(200, new_folder(json.loads(raw)))
             if self.path == "/api/setup":
                 body, s = json.loads(raw), settings()
                 if "comfy_dir" in body and not INSTALL["on"]:   # while Install runs, the folder it fills stays the folder
@@ -2316,13 +3248,18 @@ class Handler(BaseHTTPRequestHandler):
                 if changed_outside():        # a storyreel command changed the film after this page had loaded it
                     return {"error": "This film was changed outside the board, by a storyreel command. Press F5 to load it "
                                      "again; the last change made here is not saved.", "changed_outside": True}
+                versions_mend()
+                if version_open() != urllib.parse.unquote(self.headers.get("X-Version", "")):   # a page says which version it shows: its board must not land in another one
+                    return {"error": "Another version of this film is open now. Press F5 to see it; the last change made here is not saved.", "other_version": True}
                 b = v2_write(body)
             return {"board": b, "files": v2_files(), "renders": v2_renders(b)}
-        work = {"/api/gen": generate, "/api/describe": describe, "/api/music": make_music, "/api/music_save": save_song,
+        work = {"/api/gen": generate, "/api/describe": describe, "/api/describe_stop": describe_stop,
+                "/api/music": make_music, "/api/music_save": save_song,
                 "/api/v2/card": v2_card, "/api/v2/colour": v2_colour, "/api/v2/blend": v2_blend, "/api/v2/clean": v2_clean,
                 "/api/v2/export_ae": v2_export_ae, "/api/v2/export_audio": v2_export_audio, "/api/v2/plan": v2_plan, "/api/v2/beat": v2_beat, "/api/v2/who": v2_who,
                 "/api/v2/remove": v2_remove, "/api/v2/place": v2_place, "/api/v2/renders": v2_look, "/api/v2/reveal": v2_reveal,
-                "/api/v2/music_words": v2_music_words, "/api/v2/take_remove": v2_take_remove}.get(self.path)
+                "/api/v2/music_words": v2_music_words, "/api/v2/take_remove": v2_take_remove,
+                "/api/v2/holds": v2_holds, "/api/v2/show": v2_show, "/api/v2/version": v2_version}.get(self.path)
         return work(body) if work else None
 
 

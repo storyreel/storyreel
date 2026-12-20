@@ -563,6 +563,7 @@ async function mWords(p, shot) {         // p: a part; null for a new part from 
     j = image ? await post("/api/v2/music_words", { image, story: mEven(list.map(s => s.text || "").filter(t => t.trim()), 8), ending: !!p && p.from === "end" }) : { error: "The pictures of its shots could not be loaded." };
   } catch (e) { j = { error: "The board's server did not answer." }; }
   mbusy = false; mLooking = null;
+  if (!j.error && !(j.text || "").trim()) j.error = "The model found no words for these pictures." + (p && (p.text || "").trim() ? " Your text stays as it was." : "");
   if (j.error) { musicPanel(); return mstat(j.error === "not found" ? "Start the board again: its server is older than this button." : j.error, true); }
   if (!p) mAdd(shot, j.text); else if (board.parts.includes(p)) { p.text = j.text; saveBoard(); }
   musicPanel(); mstat("Described in " + j.seconds.toFixed(1) + " s.");

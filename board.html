@@ -13,10 +13,12 @@
 <header id="top">
   <button id="aboutb" aria-label="About Storyreel" title="About Storyreel"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="2.5" y="5.5" width="19" height="13" rx="1.5"></rect><path d="M9 5.5v13M15 5.5v13"></path></svg></button>
   <button class="txt" id="proj" title="Films: open another film, or start a new one"><span id="projname">…</span><svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5"></path></svg></button>
+  <button class="txt" id="ver" hidden aria-haspopup="menu" title="Versions: other cuts of this film"><span id="vername"></span><svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5"></path></svg></button>
+  <span id="cmpbar" hidden><span class="cw">compared with</span><button class="txt" id="cmpb" aria-haspopup="menu"><span id="cmpbname"></span><svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5"></path></svg></button><button class="txt" id="cmpx" aria-label="Stop comparing" title="Stop comparing (Esc)"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7"></path></svg></button></span>
   <span id="saved">saved</span>
   <span id="pshot"></span>
   <span class="sp"></span>
-  <nav id="tabs" aria-label="View"><button class="tab on" data-v="board">Board</button><button class="tab" data-v="script" title="The film's story, shot by shot, with its cast and its looks">Script</button><button class="tab" data-v="music" title="The film's music: its track and tempo, and making music in parts">Music</button></nav>
+  <nav id="tabs" aria-label="View"><button class="tab on" data-v="board">Board</button><button class="tab" data-v="script" title="The film's story, shot by shot, with its cast and its looks">Script</button><button class="tab" data-v="music" title="The film's music: its track and tempo, and making music in parts">Music</button><button class="tab" data-v="files" title="Where the film's pictures, its music and its other files are">Files</button></nav>
   <span id="status" role="status">
     <svg id="spin" hidden width="14" height="14" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="14" fill="none" style="stroke: var(--track)" stroke-width="5"></circle><circle cx="18" cy="18" r="14" fill="none" style="stroke: var(--run)" stroke-width="5" stroke-dasharray="30 88"></circle></svg>
     <span id="say"><span id="msg"></span><svg id="sayx" width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><path d="M2 2l6 6M8 2 2 8"></path></svg></span>
@@ -58,7 +60,7 @@
       <button class="txt" id="zfit" title="How much of the film the track shows. Click to see all of it (0). Ctrl+wheel over the film zooms where the pointer is, Shift+wheel moves along."></button>
       <button class="ring sm" id="zin" aria-label="Zoom in" title="Zoom in (+, or Ctrl+wheel over the film)"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></button>
       </span>
-      <span class="grp"><button class="txt" id="snap" title="What a dragged cut snaps to: bars, beats, or nothing. Click to change. Hold Alt while dragging for no snap."></button></span>
+      <span class="grp"><button class="txt" id="snap" title="What a dragged cut snaps to: bars, beats, or nothing (off). Click to change. A film without music starts on off. Hold Alt while dragging for no snap."></button></span>
     </div>
     <div id="tl">
       <span></span><div id="ruler" class="trk"></div>
@@ -90,7 +92,7 @@
         <button class="ic" id="undob" aria-label="Undo" title="Undo (Ctrl+Z)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M9 14 4 9l5-5"></path><path d="M4 9h10a6 6 0 0 1 0 12h-3"></path></svg></button>
       </div>
       <div id="dmain">
-        <div class="whead"><span class="grp"><button class="tab on" id="tdraw">Sketch</button><button class="tab" id="tdesc" title="What this shot or sheet shows. The text goes to the model together with the picture.">Description</button><button class="tab" id="tfilm" hidden title="The film at the playhead">Film</button></span><span class="sp"></span><span id="dnote" class="dimtxt"></span><span class="grp"><button class="ic" id="threeb" aria-pressed="true" aria-label="Three windows" title="Three windows: the Film beside the Sketch. Off: the Film is a tab here"><svg width="20" height="12" viewBox="0 0 20 12" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="1" y="1.5" width="4.6" height="9"></rect><rect x="7.7" y="1.5" width="4.6" height="9"></rect><rect x="14.4" y="1.5" width="4.6" height="9"></rect></svg></button></span></div>
+        <div class="whead"><span class="grp"><button class="tab on" id="tdraw">Sketch</button><button class="tab" id="tdesc" title="What this shot or sheet shows. The text goes to the model together with the picture.">Description</button><button class="tab" id="tfilm" hidden title="The film at the playhead">Film</button></span><span class="sp"></span><span id="dnote" class="dimtxt"></span><span id="dline" hidden><textarea id="dwords" rows="1" maxlength="1500" aria-label="What the sketch shows"></textarea><button class="ic" id="dkeep" type="button" aria-label="Keep these words" title="Keep these words: they are the description then, and stay as they are while you draw on"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4 10-10"></path></svg></button></span><span class="grp"><button class="ic" id="threeb" aria-pressed="true" aria-label="Three windows" title="Three windows: the Film beside the Sketch. Off: the Film is a tab here"><svg width="20" height="12" viewBox="0 0 20 12" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="1" y="1.5" width="4.6" height="9"></rect><rect x="7.7" y="1.5" width="4.6" height="9"></rect><rect x="14.4" y="1.5" width="4.6" height="9"></rect></svg></button></span></div>
         <div class="view" id="padwrap">
           <canvas id="pad" width="1024" height="576"></canvas><img id="onion" alt="" hidden><img id="lines" alt="" hidden><div id="guides" hidden></div>
           <div class="corner">
@@ -102,7 +104,7 @@
         </div>
         <div id="desc" hidden>
           <label id="namewrap"><span class="lbl">Shot</span><input id="sname" type="text" maxlength="60"></label>
-          <label><span class="lbl" id="textlbl">What it shows</span><textarea id="text" maxlength="1500" placeholder="What does this picture show?"></textarea></label>
+          <label><span class="lbl" id="textlbl">What it shows</span><textarea id="text" maxlength="1500" aria-labelledby="textlbl" placeholder="What does this picture show?"></textarea><button class="ic" id="dkeep2" type="button" hidden aria-label="Keep these words" title="Keep these words: they are the description then, and stay as they are while you draw on"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4 10-10"></path></svg></button></label>
           <button class="txt" id="descb" type="button" title="The model looks at the picture and writes one sentence. Needs the optional model for describing drawings (see Setup).">Let the model describe the picture</button>
           <div id="shotf">
             <label><span class="lbl">Mood and light</span><input id="stone" type="text" maxlength="400" placeholder="low winter sun, long blue shadows" title="For colouring this shot"></label>
@@ -116,6 +118,7 @@
     </section>
     <div id="mid" role="separator" aria-orientation="vertical" title="Drag to resize">
       <div><button class="ring solid" id="live" aria-label="Live" title="Live: starts the model, and the result follows every stroke."><i></i></button><span class="cap">Live</span></div>
+      <div hidden><button class="ring solid" id="see" aria-label="Describe" aria-pressed="false"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h9"></path></svg></button><span class="cap">Describe</span></div>
       <div><button class="ring solid" id="modelb" aria-label="Model settings" title="Look, size, steps"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"></path><circle cx="16" cy="7" r="2"></circle><circle cx="10" cy="17" r="2"></circle></svg></button><span class="cap" id="modelcap"></span></div>
     </div>
     <section id="wres" aria-label="Result">
@@ -177,6 +180,8 @@
     </section>
   </aside>
 </section>
+<section id="vfiles" hidden aria-label="Files"></section>
+<section id="vcmp" hidden aria-label="Two versions side by side"></section>
 <div id="ghost" hidden></div>
 <nav id="pbar" aria-label="Windows"><button data-p="film">Film</button><button data-p="sketch">Sketch</button><button data-p="script">Script</button></nav>
 
@@ -193,6 +198,8 @@
 <script src="/js/music.js"></script>
 <script src="/js/export.js"></script>
 <script src="/js/phone.js"></script>
+<script src="/js/files.js"></script>
+<script src="/js/filmversions.js"></script>
 <script src="/js/app.js"></script>
 </body>
 </html>

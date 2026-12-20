@@ -95,7 +95,7 @@ function after(msg) {                    // every change to the board ends here
   const before = cur.card; tidy(); fixCur(); monKey = ""; peek = null;
   const k = held ? seq().findIndex(s => s.id === held.id) : -1;      // the playhead stays in the frame it was in
   t = target = k >= 0 ? starts()[k] + Math.min(held.off, seq()[k].dur - 0.001) : Math.min(t, total()); held = null;
-  layout(); wallDraw(); if (cur.card !== before) loadPad(); else { descLoad(); onionDraw(); $("dnote").textContent = padNote(); }
+  layout(); wallDraw(); if (cur.card !== before) loadPad(); else { descLoad(); onionDraw(); }
   saveBoard(true); if (msg) say(msg + " · Ctrl+Z takes it back");
 }
 

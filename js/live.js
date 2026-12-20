@@ -61,7 +61,7 @@ let menuMarks = null;                      // the open ComfyUI menu keeps its ma
 function liveMark() {
   $("live").classList.toggle("on", live && !warming); $("live").classList.toggle("warming", warming); $("live").setAttribute("aria-pressed", String(live));
   $("live").nextElementSibling.textContent = warming ? "initializing" : "Live";
-  engName(); if (menuMarks) menuMarks();
+  engName(); if (menuMarks) menuMarks(); if (board) guessShow();
 }
 function localWait() {                     // ComfyUI on this computer: 1 while it starts, -1 while it stops, 0 otherwise
   if (cloud) return 0;
@@ -89,7 +89,7 @@ function waitSign(what) {                  // "card", "comfy", or nothing: the w
   const [head, long, ms, head2, long2] = WAITS[what];
   words(head, long); waitTimer = setTimeout(() => words(head2, long2), ms);
 }
-function liveStop() { live = false; warming = false; waitSign(); drawnTick(); wakeNo++; clearTimeout(runTimer); liveMark(); }
+function liveStop() { live = false; warming = false; waitSign(); drawnTick(); wakeNo++; clearTimeout(runTimer); seeStop(); liveMark(); }
 function liveOff(why) { liveStop(); if (why !== undefined) say(why); if (cloud) useCloud(false); }   // in the cloud Live off is the cloud off too
 async function liveOn() {
   if (live) return;
@@ -145,11 +145,12 @@ function showResult() {
   $("rprev").disabled = vat === 0; $("rnext").disabled = vat < 0 || vat === n - 1;
 }
 $("rprev").onclick = () => stepVariant(-1); $("rnext").onclick = () => stepVariant(1);
-async function run() {
-  clearTimeout(runTimer);
+async function run(now) {                // now: without a look before it
+  clearTimeout(runTimer); runTimer = null;
   if (!board || !padReady) return;
-  if (busy) { again = true; return; }     // one at a time; the newest state runs next
-  const s = curShot(), c = curCard(), text = curText(), ph = phase, z = zoomed(), m = meta(); let path = "/api/gen", doing = "Completing the sketch…", body, src = "", from = null;
+  if (busy || seeing) { again = true; return; }     // one at a time; the newest state runs next
+  if (!now && !drawing && !batch && toSee()) return seeNow(true);   // Describe: first the words, then the picture with them
+  const s = curShot(), c = curCard(), text = curText(), guess = curGuess(), ph = phase, z = zoomed(), m = meta(); let path = "/api/gen", doing = "Completing the sketch…", body, src = "", from = null;
   if (!colouring()) {
     const first = z && z.beats[0].cards.drawing, later = z && s && z.beats.indexOf(s) > 0 && !fresh && text.trim() && first && files[first];
     if (later) {                            // a frame inside a shot, without new lines: its sentence is drawn again from the shot's first frame
@@ -157,7 +158,8 @@ async function run() {
       body = { text: expand(text), scene: expand(z.text), look: model.look, size: model.size, steps: model.steps, seed };
     } else {
       if (!strokes && !text.trim()) return;
-      body = { image: small(), prompt: expand(text), look: model.look, size: model.size, steps: model.steps, seed, ontop: !!(c && c.ontop) };
+      runFor = cur.card;
+      body = { image: small(), prompt: expand(guess || text), look: model.look, size: model.size, steps: model.steps, seed, ontop: !!(c && c.ontop) };
     }
   } else {                                // colouring: paint on a colour frame is worked in; anything else is coloured from the drawing
     const row = phaseRow(), d = s && s.cards.drawing && files[s.cards.drawing] ? s.cards.drawing : null;
@@ -176,8 +178,94 @@ async function run() {
     if (j.error) { if (j.why === "out" || j.why === "today") liveOff(); say(j.error, "err"); } else if (ph !== phase) say(""); else { addVariant({ image: j.image, text, row: ph, src }); say(""); }   // today: the day's free drawing time in the cloud is used up
   } catch (e) { say("The board's server did not answer.", "err"); }
   busy = false; usedAt = jobAt = Date.now(); $("rview").classList.remove("busy");
-  if (again) run();
+  if (again) run(); else seeSoon(0);      // a picture that was made without a look: that comes now
 }
+/* ---------- Describe, the switch under Live ----------
+   With Live on, the model looks at the sketch as soon as the pen is lifted and says in one short sentence what it shows,
+   and the Result is made with these words. A look takes about a second. When you draw on before it is done, it stops,
+   and the picture is made at once without it: the next look comes when the pen is up again. The words stand in a line
+   over the sketch (#dline), which is there while Describe is on. The model's are in italics: the sheet keeps them as its
+   `guess` and never in its text, and they count only while you have written nothing yourself. So the Script, the names
+   and the exports never see them, and with Describe off they are neither shown nor used. The tick beside them, or the
+   first letter you change, makes them yours: upright, the description of the sheet or the shot, and the model looks no
+   more. Only ComfyUI on this computer can do it (`sees` in its status): in the cloud the switch is grey, and the online
+   board does not show it. */
+const SEEWAIT = 250, INKED = 160;          // SEEWAIT: for a sheet you only click; after a stroke it looks at once (changed, in pad.js). INKED: so many squares of 8 x 8 pixels must have something on them. One line across the sheet is 130: from less the model only makes things up
+let see = localStorage.getItem("b2See") === "1", canSee = false, seeTimer = null, sheetNo = 0, seenNo = 0, dunno = false, runFor = null;   // sheetNo goes up with every change of the sheet, seenNo is the one the model saw last; dunno: it could not tell; runFor: the sheet the last Result was made of
+let seeing = null;                         // the look under way: { look: its name, id: its sheet, then: a picture waits for its words, off: it was called off }
+const seeOn = () => see && canSee && !document.documentElement.classList.contains("phone");
+const isSketch = () => { const c = curCard(); return !!c && !colouring() && !c.ontop && !curText().trim(); };   // a sketch without words of yours: no colour frame, no finished drawing
+const curGuess = () => seeOn() && isSketch() && curCard().guess || "";   // the model's words, where they count
+const toSee = () => seeOn() && live && !warming && engRun && seenNo !== sheetNo && isSketch() && document.activeElement !== $("dwords");   // not while you are in the line: its words stay as they are
+function seeMark() {
+  const b = $("see"), on = see && canSee; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); b.disabled = !canSee;
+  b.parentNode.title = canSee ? "Describe: when you lift the pen, the model writes over the sketch what it sees, in italics. Change it there or press the tick, and it is your description." : "Describe needs ComfyUI on this computer.";
+}
+function seeReady(can) {                   // the server's status says whether it can describe
+  if (can) $("see").parentNode.hidden = false;
+  if (can !== canSee) { canSee = can; seeMark(); if (board) guessShow(); }
+}
+function seeSet(on) { see = on; localStorage.setItem("b2See", on ? "1" : "0"); seeMark(); guessShow(); }
+$("see").onclick = () => {
+  const had = curGuess(); seeSet(!see);
+  if (see && !live) return say("Describe works while Live is on.");
+  if (see && curCard() && !isSketch()) return say(curText().trim() ? "This one has your own text, and that counts." : "Describe looks at sketches only.");
+  if (toSee()) return seeSoon(0);
+  if (!see) seeStop();
+  if (live && runFor === cur.card && curGuess() !== had) run();   // the Result with the model's words, or without them
+};
+function guessShow() {                     // the words for the sketch: in the Description's field, and with Describe on in the line over the sketch. The model's in italics, with a tick beside them; yours upright
+  const g = curGuess(), own = curText(), note = padNote(), c = curCard(), f = $("text"), l = $("dwords");
+  for (const x of [f, l]) if (!x.classList.contains("mine")) { x.value = g || own; x.classList.toggle("guess", !!g); }   // mine: you are writing in it (typed, in js/pad.js), and one you have just emptied stays empty
+  $("dnote").textContent = note; $("dline").hidden = !!note || !seeOn() || colouring(); l.disabled = !c && !curShot();
+  l.placeholder = dunno ? "the model cannot tell yet what this shows" : live ? "the model writes here what it sees" : "what does this picture show?";
+  f.title = l.title = g ? "What the model sees in your sketch. Change it, or press the tick, and it is your description." : "";
+  if (!g && own.trim() && seeOn()) l.title = "Your description. Empty it, and the model writes again.";
+  $("dkeep2").hidden = !f.classList.contains("guess"); $("descb").hidden = !$("dkeep2").hidden || !(c && files[cur.card]); lineFit();
+}
+function lineFit() {                       // the line stands beside the tabs, or over them where that is too narrow; a text longer than its two lines fades out
+  const l = $("dwords"), tab = $("tfilm").hidden ? $("tdesc") : $("tfilm"), room = $("threeb").offsetLeft - tab.offsetLeft - tab.offsetWidth;
+  $("work").classList.toggle("wline", seeOn() && room < 330);   // 330: the tick, the gaps, and some 280 for the words
+  const inIt = document.activeElement === l; if (!inIt) l.scrollTop = 0; l.classList.toggle("cropped", !inIt && l.scrollHeight > l.clientHeight + 3);
+}
+{ const ro = new ResizeObserver(lineFit); ro.observe($("dwords")); ro.observe($("dline").parentNode); }
+function guessKeep() {                     // the tick: the model's words become the description
+  const g = curGuess(), s = curShot(), c = curCard(); if (!g) return;
+  if (s) s.text = g; else c.text = g;
+  seeStop(); guessShow(); saveBoard(); wallDraw(); say("This is the description now. Empty it, and the model writes again.");
+}
+$("dkeep").onclick = $("dkeep2").onclick = guessKeep;
+function dropGuess() { const c = curCard(); dunno = false; if (c && c.guess) { delete c.guess; saveBoard(); } guessShow(); }
+function sheetChanged() {                  // the next picture brings a new look (run). Where nobody is going to look, the words go: they may not fit the sketch any more
+  seeStop(); sheetNo++; dunno = false; if (seeOn() && live && isSketch()) guessShow(); else dropGuess();
+}
+function seeStop() {                       // you draw on, or the words are not wanted any more: the look under way ends, and the picture that waits for it is made at once
+  clearTimeout(seeTimer); if (!seeing || seeing.off) return;
+  seeing.off = true; if (seeing.then && seeing.id === cur.card) again = true;
+  post("/api/describe_stop", { look: seeing.look }).catch(() => {});
+}
+function seeSoon(ms = SEEWAIT) { clearTimeout(seeTimer); if (toSee()) seeTimer = setTimeout(seeNow, ms); }
+function inked() {                         // how many of the sheet's squares of 8 x 8 pixels have something on them
+  const c = el("canvas"); c.width = pad.width / 8; c.height = pad.height / 8; const x = c.getContext("2d"); x.imageSmoothingQuality = "high"; x.drawImage(pad, 0, 0, c.width, c.height);
+  const d = x.getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] < 235) n++; return n;
+}
+async function seeNow(then) {              // then: a picture waits for the words
+  if (!toSee() || drawing) return;        // the end of the stroke calls it again
+  if (busy || seeing || batch || !padReady) return seeSoon();
+  const id = cur.card, c = curCard(), b0 = board, no = sheetNo, at = { look: newId("l"), id, then: !!then }; let j, news = false;
+  if (inked() < INKED) { seenNo = no; dropGuess(); if (then) run(); return; }
+  seeing = at; again = false; say("Looking at the sketch…", "busy");
+  try { j = await post("/api/describe", { image: pad.toDataURL("image/png"), sketch: true, look: at.look }); } catch (e) { j = { error: "The board's server did not answer." }; }
+  seeing = null; say("");
+  if (j.stopped) { if (again && live) run(true); return; }
+  if (j.error) { seeSet(false); if (again || at.then && cur.card === id) await run(); return say(j.error, "err"); }
+  if (board === b0 && board.cards[id]) {  // or it was taken back or thrown away meanwhile
+    news = !!j.text && j.text !== c.guess; if (news) { c.guess = j.text; saveBoard(); }   // when it cannot tell, what it saw before stays
+    if (cur.card === id) { seenNo = no; dunno = !c.guess; guessShow(); }
+  }
+  if (live && (again || cur.card === id && (at.then || news && curGuess() && runFor === id && !drawing))) run();
+}
+seeMark();
 async function keepResult(r = result) {  // the picture that was dragged out becomes a card of its own; returns its id
   const id = newId("c"), j = await post("/api/v2/card", { id, image: r.image });
   if (j.error) { say(j.error, "err"); return null; }

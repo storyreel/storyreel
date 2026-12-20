@@ -18,11 +18,14 @@ async function showView(v) {
   if (v === view || !board) return;
   await flushPad(); if (playing) pause(); pv.pause(); closePop(); if (zoom) await zoomOut();   // script and music are about the whole film
   if (view === "script") openRows.clear();
-  view = v; for (const b of $("tabs").children) b.classList.toggle("on", b.dataset.v === v);
-  $("panel").hidden = $("wall").hidden = v !== "board"; $("vscript").hidden = v !== "script"; $("vmusic").hidden = v !== "music";
+  if (view === "compare") cmpLeave();        // two versions side by side (js/filmversions.js): it takes the board's place, under the Board tab
+  view = v; for (const b of $("tabs").children) b.classList.toggle("on", b.dataset.v === (v === "compare" ? "board" : v));
+  $("panel").hidden = $("wall").hidden = v !== "board"; $("vscript").hidden = v !== "script"; $("vmusic").hidden = v !== "music"; $("vfiles").hidden = v !== "files"; $("vcmp").hidden = v !== "compare";
   if (v === "board") { layout(); wallDraw(); loadPad(); }
   else if (v === "script") scRender();
+  else if (v === "files") filesRefresh();    // where the film's files are (js/files.js)
+  else if (v === "compare") cmpDraw();
   else musicRefresh();
   scrollTo(0, 0);
 }
-for (const b of $("tabs").children) b.onclick = () => showView(b.dataset.v);
+for (const b of $("tabs").children) b.onclick = () => showView(b.dataset.v);   // from the comparison, Board leads back to the board

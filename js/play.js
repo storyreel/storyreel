@@ -17,6 +17,13 @@ function grain() {                       // a short piece of sound while you scr
   clearTimeout(grainTimer); grainTimer = setTimeout(() => { if (!playing) audio.pause(); }, 120);
 }
 let monKey = "", monOver = null, monOverUrl = "";   // monOver: the picture that fades in over the one shown, and how far (0 to 1)
+let monSaid = "";                        // what the Film window says where a frame has no picture: "" for the plain line, else the frame's name, a line break and its words
+function monSay(name, text) {            // a frame without a picture shows its words from the script, so a film plays as soon as it is written
+  text = (text || "").trim(); const key = text ? name + "\n" + text : "";
+  if (key === monSaid) return; monSaid = key;
+  const n = $("mnone"); n.textContent = text ? "" : "nothing here yet"; n.classList.toggle("words", !!text); if (!text) return;
+  const a = el("span", "who"), b = el("span", "what"); a.textContent = name; b.textContent = text; n.append(a, b);
+}
 function flat() {                        // what plays, in order: every frame, and in the film the frames inside a shot, each with its start, its length and the blend into it
   const out = [], z = zoomed(); let a = 0;   // p: the shot a frame belongs to, pa: where that shot starts. A render is the whole shot's, and a clip runs from the shot's start
   for (const s of seq()) { const pa = z ? 0 : a; (s.beats && !zoom ? s.beats : [s]).forEach((f, k) => { out.push({ f, s, p: z || s, pa, a, d: f.dur, blend: (k ? f.blend : s.blend) || 0 }); a += f.dur; }); }
@@ -51,8 +58,9 @@ function monitorLead() {                 // inside a shot, in the loop's bar bef
   if (p) { const at = before ? p.dur + t : t - total(); if (p.beats) { let a = 0; for (const x of p.beats) { f = x; if (at < a + x.dur) break; a += x.dur; } } b = bestOf(f, p) || (f !== p ? bestOf(p) : null); }
   const url = b ? (b.kind === "image" ? b.url : thumbOf(b)) : "", key = url || "none";
   if (key !== monKey) { monKey = key; $("mimg").hidden = !url; if (url) $("mimg").src = url; }
-  $("mnone").hidden = !!url;
-  const lab = p ? p.name + (f !== p ? " " + f.name : "") + " · the shot " + (before ? "before" : "after") : "";
+  const nm = p ? p.name + (f !== p ? " " + f.name : "") : "";
+  $("mnone").hidden = !!url; if (!url) monSay(nm, p && (f.text || p.text));
+  const lab = p ? nm + " · the shot " + (before ? "before" : "after") : "";
   if ($("mlabel").textContent !== lab) $("mlabel").textContent = lab;
 }
 function monitor() {                     // the Movie window: the frame at the playhead, in its most finished row
@@ -70,7 +78,7 @@ function monitor() {                     // the Movie window: the frame at the p
   if (okey !== monOverUrl) { monOverUrl = okey; m2.hidden = !over || ov; if (over && !ov) m2.src = okey; }
   monOver = over ? { url: okey, k: clamp(k, 0, 1) } : null; if (over && !ov) m2.style.opacity = monOver.k.toFixed(3);
   clips(uv ? { b: under, at: tt - ue.pa } : null, ov ? { b: over, at: tt - oe.pa, k: monOver.k } : null, L, j, pic);
-  $("mnone").hidden = !!(under || over);
+  $("mnone").hidden = !!(under || over); if (!under && !over) monSay(e.p.name + (e.f !== e.p ? " " + e.f.name : ""), e.f.text || e.p.text);
   const lab = (z ? z.name + " " + s.name : s.name + (f !== s ? " " + f.name : "")) + " · " + fmt(off + st[i]) + " – " + fmt(off + st[i] + s.dur) + " s" + (b && b.row.key !== "drawing" ? " · " + b.row.name : "");
   if ($("mlabel").textContent !== lab) $("mlabel").textContent = lab;
 }

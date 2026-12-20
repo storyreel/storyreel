@@ -166,9 +166,10 @@ for (const id of ["ruler", "mrow"]) {    // drag on the ruler or the music: move
   n.addEventListener("pointermove", e => { if (scrub) seek(xToTime(e.clientX), true); });
   for (const ev of ["pointerup", "pointercancel"]) n.addEventListener(ev, () => { scrub = false; });
 }
-function setSnap(m) { snapMode = m; localStorage.setItem("b2Snap", m); $("snap").textContent = "Snap · " + m; }
-$("snap").onclick = () => setSnap(snapMode === "bar" ? "beat" : snapMode === "beat" ? "off" : "bar");
+function setSnap(m, own) { snapMode = m; if (own) { snapOwn = m; localStorage.setItem("b2SnapOwn", m); } $("snap").textContent = "Snap · " + m; }   // own: chosen with the button, so it stays for every film
+$("snap").onclick = () => setSnap(snapMode === "bar" ? "beat" : snapMode === "beat" ? "off" : "bar", true);
 setSnap(snapMode);
+const snapAuto = () => { if (!snapOwn) setSnap(board && board.music ? "bar" : "off"); };   // until Snap is chosen with its button: a film with music snaps to its bars, one without music has free timing
 
 /* ---------- music strip: the colour concept behind the waveform ----------
    On top the colours planned in the script (a shot's "colour:" line), under them the colours the painted frame really
@@ -253,7 +254,7 @@ function drawWave() {
   dim();
 }
 async function loadMusic() {
-  peaks = null; musicDur = 0; audio.removeAttribute("src");
+  snapAuto(); peaks = null; musicDur = 0; audio.removeAttribute("src");
   { const b = $("mload"), has = !!board.music; b.classList.toggle("has", has); b.textContent = has ? "Load another…" : "Load music file…"; }
   if (!board.music) { drawWave(); return; }
   const url = "/file/" + board.music + "?v=" + Date.now(); audio.src = url; drawWave();

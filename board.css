@@ -46,6 +46,65 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 #loopb[aria-pressed="true"] { color: var(--text); }
 #loopb[aria-pressed="true"] svg { color: var(--acc); }   /* inside a shot: Play goes round, from a bar before it to a bar after it */
 #saved { color: var(--dim); font-size: 12px; white-space: nowrap; flex: none; }   /* beside the film's name */
+#ver { margin-left: -8px; min-width: 0; color: var(--text); }   /* the open version's name, between the film's name and "saved": only a film with more than one version shows it (js/filmversions.js) */
+#ver svg { flex: none; color: var(--dim); }
+#vername { min-width: 0; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html.phone #ver, html.web #ver { display: none !important; }   /* not on a phone, and not in the online board: its films have one version */
+@media (max-width: 1400px) { #vername, #cmpbname { max-width: 110px; } html:not(.phone) #top > .sp { flex-grow: 0.25; } }   /* a narrow window: a long version name is cut sooner, so the bar stays one line, and the room that is left goes to the status line rather than to the gap before the tabs */
+.pop.smenu.vmenu { min-width: 300px; max-width: min(440px, calc(100vw - 16px)); }
+.pop.vmenu button.txt { position: relative; padding-right: 30px; }
+.pop.vmenu .vn { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pop.vmenu .mst { flex: none; }
+.pop.vmenu button[aria-pressed="true"] .vn { font-weight: 500; }
+.pop.vmenu button[aria-pressed="true"]::after { position: absolute; right: 10px; margin: 0; padding: 0; }
+.pop.vmenu button.sure .vn { color: var(--err); }
+/* Two versions side by side (js/filmversions.js): in the top bar "compared with", the other version's name and a cross;
+   under it one transport, one time line with a strip of shots for each version, and the two films at the playhead. */
+#cmpbar { display: inline-flex; align-items: center; gap: 12px; min-width: 0; margin-left: -6px; }
+#cmpbar .cw { margin: 0 -6px; color: var(--dim); font-size: 12px; white-space: nowrap; }
+#cmpb { min-width: 0; color: var(--text); }
+#cmpb svg { flex: none; color: var(--dim); }
+#cmpbname { min-width: 0; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#cmpx { flex: none; width: 30px; padding: 0; justify-content: center; margin-left: -8px; }
+#cmpbar:not([hidden]) ~ #saved { display: none; }   /* nothing is changed while two versions are compared, and the bar needs the room */
+#vcmp .cpanel { position: relative; padding: 14px 20px; background: var(--panel); box-shadow: 0 1px 0 #ffffff0a inset, 0 20px 40px -20px #00000099; }
+#vcmp .cbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 10px; }
+#vcmp .cclock { font: 300 26px Inter, "Segoe UI", system-ui, sans-serif; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; margin-left: 6px; min-width: 66px; }
+#vcmp .ctotal { color: var(--dim); font-variant-numeric: tabular-nums; }
+#vcmp .ckey { display: inline-flex; align-items: center; gap: 8px; margin-left: 12px; font-size: 12px; white-space: nowrap; }
+#vcmp .ckey i { flex: none; width: 12px; height: 12px; background: var(--text); }
+#vcmp .ckey i.s { background: var(--off); }
+#vcmp .ckey:has(i.s) > span:not(.dimtxt) { color: var(--dim); }
+#vcmp .ctl { position: relative; display: grid; grid-template-columns: 96px minmax(0, 1fr); column-gap: 10px; row-gap: 5px; align-items: center; }
+#vcmp .ctl > .lbl { padding-left: 12px; }
+#vcmp .cruler { height: 16px; cursor: ew-resize; touch-action: none; }
+#vcmp .cruler span { position: absolute; top: 0; font-size: 10.5px; color: var(--dim); white-space: nowrap; pointer-events: none; }
+#vcmp .cmusic { height: 40px; cursor: ew-resize; touch-action: none; border-radius: 3px; overflow: hidden; }
+#vcmp .cwave { display: block; width: 100%; height: 100%; }
+#vcmp .cvn { padding: 0 12px; font-size: 12.5px; line-height: 1.2; font-weight: 500; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+#vcmp .cstrip { height: 58px; }
+#vcmp .cc { position: absolute; top: 0; height: 100%; min-width: 1px; padding: 0; border: 0; border-radius: 2px; overflow: hidden; }
+#vcmp .cc.diff { background: var(--text); }
+#vcmp .cc.same { background: var(--off); }
+#vcmp .cc:hover { filter: brightness(1.12); }
+#vcmp .cc span { position: absolute; left: 0; bottom: 0; max-width: 100%; box-sizing: border-box; padding: 2px 8px; background: #111214d1; color: #e6e7ea; font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#vcmp .chead { position: absolute; top: 14px; bottom: 0; width: 1.5px; margin-left: -0.75px; background: var(--head); pointer-events: none; z-index: 5; }
+#vcmp .cwins { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: calc((100vh - 400px) * 32 / 9 + 64px); min-width: min(100%, 640px); margin: 0 auto; }
+#vcmp .cwin { min-width: 0; padding: 14px 16px 18px; display: flex; flex-direction: column; gap: 8px; }
+#vcmp .cwin .whead { gap: 10px; }
+#vcmp .cwin .lbl, #vcmp .cshot, #vcmp .cnote { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#vcmp .cshot { flex: none; max-width: 45%; font-size: 12px; }
+#vcmp .cnote { flex: none; font-size: 12px; color: var(--dim); }
+#vcmp .cnote.diff { color: var(--acc); }
+#vcmp .view .none.over { background: var(--void); color: var(--mid); }
+html.b7 #vcmp .cpanel { box-shadow: none; border-top: var(--th) solid var(--rule); border-bottom: var(--th) solid var(--rule); }
+html.b7 #vcmp .grp .cplay { width: 42px; height: 28px; }
+html.b7 #vcmp .cmusic, html.b7 #vcmp .cc { border-radius: 0; }
+html.b7 #vcmp .cmusic { height: calc(40px + var(--rowx)); margin: calc(var(--rowx) / -2) 0; padding: 2px 0; box-sizing: border-box; border-top: var(--rth) solid var(--rule); border-bottom: var(--rth) solid var(--rule); }
+html.b7 #vcmp .cstrip { height: calc(58px + var(--rowx)); margin: calc(var(--rowx) / -2) 0; padding: 2px 0; box-sizing: border-box; border-top: var(--rth) solid var(--rule); border-bottom: var(--rth) solid var(--rule); }
+html.b7 #vcmp .cc { top: 2px; height: calc(100% - 4px); }
+html.b7 #vcmp .cwin + .cwin { border-left: 1px solid var(--rule); }
+html.b7 #vcmp .view { border-radius: 0; }
 #status { display: flex; flex: 1 1 0; justify-content: flex-end; align-items: center; gap: 8px; min-width: 0; color: var(--soft); font-size: 12px; }   /* right before ComfyUI: progress, errors, how long a result took. It shares the free room with the spacer before the tabs, so they stay in the middle */
 #say { display: inline-flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; transition: opacity .9s; }
 #say.fade { opacity: 0; }
@@ -136,7 +195,7 @@ html.b7 #mload { border-radius: 0; }
    is a tab on the Sketch window, and its picture and its time move there. On an iPad or a small screen it starts with two. */
 html:not(.phone) #work.two { grid-template-columns: minmax(0, var(--c2, 1.2fr)) 64px minmax(0, var(--c3, 1fr)); }
 html:not(.phone) #work.two > :is(#wmovie, #vdiv1) { display: none; }
-#dmain #mlabel, #work.ftab #dnote { display: none; }
+#dmain #mlabel, #work.ftab :is(#dnote, #dline) { display: none; }
 #work.ftab #dmain #mlabel { display: block; margin-right: 8px; }
 #threeb { width: 40px; height: 26px; border-radius: 3px; }
 #threeb[aria-pressed="true"] { color: var(--acc); background: var(--hover); }
@@ -153,6 +212,9 @@ html.b7 #rsteps .ic { border-radius: 0; }
 .view { position: relative; aspect-ratio: 16 / 9; border-radius: 3px; overflow: hidden; background: var(--void); }
 .view > img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .view .none { position: absolute; inset: 0; display: grid; place-items: center; color: var(--dim); text-align: center; padding: 0 12px; }
+.view .none.words { align-content: center; gap: 10px; padding: 6% 9%; color: var(--text); font-size: clamp(13px, 1.45vw, 22px); line-height: 1.4; }   /* a frame without a picture: its name and its words from the script */
+.view .none.words .who { color: var(--dim); font-size: .72em; }
+.view .none.words .what { max-width: 34em; white-space: pre-line; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 8; }
 .corner { position: absolute; top: 8px; right: 8px; display: flex; gap: 4px; }
 .corner .ic { width: 28px; height: 28px; background: color-mix(in srgb, var(--well) 70%, transparent); color: var(--text); }
 .corner .ic.on { background: var(--acc); color: var(--well); }
@@ -177,6 +239,31 @@ html.b7 #rsteps .ic { border-radius: 0; }
 #live i { width: 9px; height: 9px; border-radius: 50%; background: var(--off); }
 #live.on i { background: var(--live); }
 #live.warming i { background: var(--live); animation: warm 1s ease-in-out infinite alternate; }
+#see.on { color: var(--live); }
+#see:disabled { opacity: .4; pointer-events: none; }   /* in the cloud: only ComfyUI on this computer can describe */
+/* Describe: the words for the sketch in a line beside the tabs. It is a field: click into it and write */
+#text.guess, #dwords.guess { font-style: italic; }   /* the model's words, until you keep them or write your own */
+#dline { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 1px; margin: 0 8px 0 8px; }
+#work:not(.wline) .whead:has(> #dline:not([hidden])) > .sp { display: none; }   /* the line takes the room, from the left */
+#work .whead:has(~ #desc:not([hidden])) #dline { visibility: hidden; }   /* with the Description open the words stand in its field */
+/* too little room beside the tabs (lineFit in js/live.js): the line stands over them, and all three windows make room for it, so their pictures stay level */
+#work.wline > section { padding-top: 44px; }
+#work.wline #mid { padding-top: 114px; }
+#work.wline .whead { position: relative; }
+#work.wline #dline { position: absolute; left: 0; right: 0; bottom: calc(100% + 8px); height: 30px; margin: 0; }
+#dwords { field-sizing: content; flex: 0 1 auto; min-width: 0; max-height: 30px; margin: 0; padding: 1px 6px; border: 0; border-radius: 3px; background: transparent; font-size: 12.5px; line-height: 14px; resize: none; overflow: hidden; }   /* as wide as its words, on two lines where one is too short */
+#dwords::placeholder { color: var(--dim); opacity: 1; }
+#dwords:hover:enabled { background: var(--hover); }
+#dwords:focus { position: relative; z-index: 6; max-height: 72px; overflow: auto; background: var(--well); }   /* while you write it grows, over the picture if it has to */
+#dwords.cropped:not(:focus) { mask: linear-gradient(#000, #000) 0 0 / 100% 15px no-repeat, linear-gradient(90deg, #000 40%, transparent 95%) 0 100% / 100% 15px no-repeat; }   /* there is more than the two lines: the second one fades out */
+@supports not (field-sizing: content) { #dwords { flex: 1 1 0; height: 30px; } }
+:is(#dkeep, #dkeep2) { width: 24px; height: 24px; }   /* the tick right after the words keeps them (guessKeep in js/live.js). It is there for the model's words only */
+:is(#dkeep, #dkeep2):hover { background: none; }
+#dwords:not(.guess) + #dkeep { visibility: hidden; }   /* its place stays free, so the words do not move when they become yours */
+#desc label:has(> #dkeep2) { position: relative; }
+#dkeep2 { position: absolute; right: 5px; top: 25px; }   /* in the Description: at the end of the field's first line */
+#work:has(#see.on) #text { padding-right: 34px; }
+#mid:not(:has(> [hidden])) { padding-top: 84px; }   /* three buttons between Sketch and Result, not two */
 @keyframes warm { from { opacity: .25; } }
 #rview { background: #d8d6d0; }
 #rnone { color: #4a5261; align-content: center; }
@@ -528,6 +615,123 @@ html.b7 #picker { border-radius: 0; background: var(--panel); border-top: var(--
 html.b7 #picker :is(button.pri, input, .ic) { border-radius: 0; }
 html.b7 #picker button.lnk { height: calc(26px + 2 * var(--th)); border: 0; border-top: var(--th) solid var(--rule); border-bottom: var(--th) solid var(--rule); border-radius: 0; }
 html.b7 #picker button.lnk:hover:not(:disabled) { background: var(--hover); }
+/* the Open and Save as window (js/files.js), built like the computer's own file window: places at the left, what a folder holds in a list, and at the top a path to copy or to paste. A film is one line with its first picture */
+#fwin { --fbg: var(--pop); --fline: var(--rule, var(--line)); --fsel: var(--dark, var(--hover)); position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 70; width: min(860px, calc(100vw - 32px)); height: min(540px, calc(100vh - 32px)); box-sizing: border-box; padding: 0; gap: 0; }
+#fwin [hidden] { display: none !important; }
+#fwin .fh { display: flex; align-items: center; gap: 8px; flex: none; min-height: 34px; padding: 14px 12px 0 20px; } #fwin .fh b { font: 300 22px Inter, "Segoe UI", system-ui, sans-serif; letter-spacing: -0.02em; }
+#fwin .fnav { display: flex; align-items: center; gap: 2px; flex: none; padding: 8px 20px 12px 12px; }
+#fwin .fnav > .txt { flex: none; height: 34px; margin-left: 8px; color: var(--mid); }
+#fwin .fbar { display: flex; align-items: stretch; flex: 1 1 0; min-width: 0; height: 34px; box-sizing: border-box; margin-left: 6px; border: 1px solid var(--edge); border-radius: 6px; background: var(--well); overflow: hidden; }   /* the path: a field to copy from and to paste into */
+#fwin .fbar:focus-within { border-color: var(--acc); }
+#fwin .fbar input { flex: 1 1 0; width: auto; min-width: 0; padding: 0 10px; border: 0; border-radius: 0; outline: none; background: transparent; line-height: normal; }
+#fwin .fbar input::placeholder { color: var(--dim); }
+#fwin .fbar .fmiss { display: inline-flex; align-items: center; flex: none; padding: 0 10px; color: var(--err); font-size: 12px; white-space: nowrap; }
+#fwin .fbar button { display: inline-flex; align-items: center; justify-content: center; flex: none; padding: 0 12px; border: 0; background: transparent; color: var(--mid); white-space: nowrap; }
+#fwin .fbar button:hover:not(:disabled) { background: var(--hover); color: var(--text); }
+#fwin .fbar .fcopy { min-width: 96px; border-left: 1px solid var(--edge); }   /* as wide as its longest word, so "Copied" does not move the field */
+#fwin .fbody { display: flex; flex: 1 1 0; min-height: 0; border-top: 1px solid var(--fline); border-bottom: 1px solid var(--fline); }
+#fwin .fbody > nav { display: flex; flex-direction: column; gap: 2px; flex: none; width: 190px; box-sizing: border-box; padding: 8px; border-right: 1px solid var(--fline); overflow-y: auto; }
+#fwin .fbody > nav button { display: flex; align-items: center; gap: 10px; flex: none; width: 100%; height: 32px; box-sizing: border-box; padding: 0 12px; border: 0; border-radius: 4px; background: transparent; color: var(--text); text-align: left; }
+#fwin .fbody > nav button svg { flex: none; } #fwin .fbody > nav button span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#fwin .fbody > nav button:hover { background: var(--hover); }
+#fwin .fbody > nav button[aria-current="true"] { background: var(--fsel); color: var(--acc); }
+#fwin .fbody > nav hr { flex: none; width: auto; height: 1px; margin: 6px 4px; border: 0; background: var(--line); }
+#fwin .flist { flex: 1 1 0; min-width: 0; overflow-y: auto; scroll-padding-top: 30px; }
+#fwin table { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; }
+#fwin thead th { position: sticky; top: 0; z-index: 1; height: 30px; padding: 0 12px 0 8px; border-bottom: 1px solid var(--fline); background: var(--fbg); text-align: left; font-size: 11px; font-weight: 400; letter-spacing: .08em; text-transform: uppercase; color: var(--dim); }
+#fwin thead th:nth-child(1) { width: 42%; } #fwin thead th:nth-child(3) { width: 16%; }
+#fwin tbody :is(th, td) { padding: 0 12px 0 8px; border-bottom: 1px solid var(--fline); text-align: left; font-weight: 400; font-size: 12.5px; color: var(--mid); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#fwin tbody th { padding: 0; } #fwin tbody td:last-child { font-variant-numeric: tabular-nums; }
+#fwin tbody td.fwh { direction: rtl; }   /* where a film lies: when it is too long for its column, its start is cut, not the folder the film is in */
+#fwin tbody tr { cursor: default; }
+#fwin tbody tr:hover:not(.off):not(.open):not(.mk) > * { background: var(--hover); }
+#fwin tbody tr.on > *, #fwin tbody tr.on:hover > * { background: var(--fsel); }
+#fwin .nm { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 34px; box-sizing: border-box; padding: 0 12px 0 8px; border: 0; background: transparent; color: var(--text); font-size: 13px; text-align: left; cursor: inherit; }
+#fwin tr.film .nm { min-height: 46px; }
+#fwin .nm .pic { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 44px; color: var(--dim); }
+#fwin tr.film .nm .pic { height: 25px; background: #ecebe7; overflow: hidden; }   /* a film's first picture, on the paper its sketches are drawn on */
+#fwin .nm .pic img { display: block; width: 100%; height: 100%; object-fit: cover; }
+#fwin .nm .nt { display: flex; flex-direction: column; min-width: 0; }
+#fwin .nm .nt > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #fwin tr.film .nm .nt > span { font-weight: 500; }
+#fwin .nm .nt i { margin-left: 8px; color: var(--acc); font-size: 12px; font-weight: 400; font-style: normal; }
+#fwin .nm .nt small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--mid); font-size: 12px; }
+#fwin tr.on .nm .nt > span { color: var(--acc); }
+#fwin tr.off .nm .nt > span, #fwin tr.off .nm .nt small { color: var(--dim); font-weight: 400; }   /* cannot be picked: a film that is not there any more, and in Save as every film */
+#fwin tr.off .nm .pic { opacity: .5; }
+#fwin td button.fin { display: inline-flex; align-items: center; gap: 2px; height: 24px; margin-left: 8px; padding: 0 4px 0 8px; border: 0; border-radius: 4px; background: transparent; color: var(--mid); vertical-align: middle; }
+#fwin td button.fin:hover { background: var(--track); color: var(--text); }
+#fwin tr.mk .nm input { flex: 1 1 0; width: auto; min-width: 0; max-width: 320px; height: 26px; padding: 0 8px; border: 1px solid var(--acc); border-radius: 4px; outline: none; background: var(--well); line-height: normal; }
+#fwin .fnone { padding: 14px 12px; }
+#fwin .ffoot { display: flex; align-items: center; gap: 10px; flex: none; padding: 14px 20px 0; }
+#fwin .ffoot label { flex: none; color: var(--mid); }
+#fwin .ffoot input { flex: 1 1 0; width: auto; min-width: 0; height: 34px; box-sizing: border-box; padding: 0 10px; border: 1px solid var(--edge); border-radius: 6px; outline: none; background: var(--well); line-height: normal; }
+#fwin .ffoot input:focus { border-color: var(--acc); }
+#fwin .fend { flex: none; min-height: 16px; padding: 0 20px; overflow: hidden; font-size: 12.5px; }   /* under the buttons: where the film goes (Save as), or what went wrong */
+#fwin .fend > * { display: block; padding: 8px 0 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#fwin .fend { padding-bottom: 14px; }
+#fwin .fend .err { color: var(--err); white-space: normal; } #fwin .fend .err:empty { display: none; }
+#fwin .fend .err:not(:empty) + .fw { display: none; }
+#fwin .fend .fw span { margin-right: 10px; color: var(--dim); } #fwin .fend .fw code { font: inherit; color: var(--mid); user-select: text; -webkit-user-select: text; } #fwin .fend .fw b { font-weight: 400; color: var(--text); user-select: text; -webkit-user-select: text; }
+#fwin button.pri { flex: none; height: 34px; padding: 0 28px; border: 1px solid var(--tool); border-radius: 999px; background: var(--tool); color: var(--well); font-weight: 500; white-space: nowrap; }
+#fwin button.lnk { flex: none; height: 34px; padding: 0 14px; border: 1px solid var(--edge); border-radius: 999px; background: transparent; color: var(--mid); white-space: nowrap; }
+#fwin button.lnk:hover:not(:disabled) { border-color: var(--dim); color: var(--text); }
+#fwin button:disabled, #fwin input:disabled { opacity: .4; cursor: default; }
+/* the lines style: nothing is round, and the window stands between two thick lines, as its plain buttons do */
+html.b7 #fwin { --fbg: var(--panel); border-radius: 0; background: var(--panel); border-top: var(--th) solid var(--rule); border-bottom: var(--th) solid var(--rule); box-shadow: 0 18px 40px #000000a0; }
+html.b7 #fwin :is(button.pri, input, .ic, .txt, .fbar, .fin, nav button) { border-radius: 0; }
+html.b7 #fwin .fbar, html.b7 #fwin .ffoot input, html.b7 #fwin .fbar .fcopy { border-color: var(--line); }
+html.b7 #fwin .fbar:focus-within, html.b7 #fwin .ffoot input:focus { border-color: var(--acc); }
+html.b7 #fwin button.lnk { border: 0; border-top: var(--th) solid var(--rule); border-bottom: var(--th) solid var(--rule); border-radius: 0; }
+html.b7 #fwin button.lnk:hover:not(:disabled) { background: var(--hover); }
+@media (max-width: 640px) {   /* a narrow window: the places lie in a line over the list, and the list keeps its names and dates */
+  #fwin .fbody { flex-direction: column; }
+  #fwin .fbody > nav { flex-direction: row; width: auto; border-right: 0; border-bottom: 1px solid var(--fline); overflow-x: auto; overflow-y: hidden; }
+  #fwin .fbody > nav button { width: auto; } #fwin .fbody > nav hr { display: none; }
+  #fwin thead th:nth-child(2), #fwin tbody td:nth-child(2) { display: none; }
+  #fwin thead th:nth-child(1) { width: 70%; } #fwin thead th:nth-child(3) { width: 30%; }
+  #fwin .ffoot { flex-wrap: wrap; }
+}
+/* The Files view (js/files.js): where everything of the film lies. One panel: the film's folder at the top, with its
+   path to copy, then a table with a line for each row of the board, for the music and for what else is in the folder.
+   A line opens to what it holds. In the lines look the panel stands between two thick lines, like the board's own. */
+#vfiles { --fline: var(--rule, var(--line)); max-width: 1280px; margin: 0 auto; padding: 8px 20px 70px; box-sizing: border-box; }
+#vfiles .fpanel { padding: 18px 20px 22px; overflow-x: auto; }
+#vfiles .ftop { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; color: var(--mid); }
+#vfiles .ftop > svg { flex: none; }
+#vfiles .fpath { min-width: 0; margin-right: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; font-size: 15px; user-select: text; -webkit-user-select: text; }   /* too long for the line: its start is cut, the film's own folder stays */
+#vfiles .fpath b { font-weight: 500; color: var(--text); }
+#vfiles button.lnk { flex: none; height: 34px; padding: 0 14px; border: 1px solid var(--edge); border-radius: 999px; background: transparent; color: var(--mid); white-space: nowrap; }
+#vfiles button.lnk:hover { border-color: var(--dim); color: var(--text); }
+#vfiles button.lnk + button.lnk { margin-left: -2px; } #vfiles button.fcp { min-width: 104px; text-align: center; }   /* as wide as its longest word, so "Copied" moves nothing */
+#vfiles table { width: 100%; min-width: 760px; border-collapse: separate; border-spacing: 0; table-layout: fixed; }
+#vfiles table + table { margin-top: 16px; }
+#vfiles thead th { height: 30px; padding: 0 8px; border-bottom: 1px solid var(--fline); text-align: left; font-size: 11px; font-weight: 400; letter-spacing: .08em; text-transform: uppercase; color: var(--dim); }
+#vfiles thead th:nth-child(1) { width: 24%; } #vfiles thead th:nth-child(2) { width: 22%; } #vfiles thead th:nth-child(3) { width: 24%; } #vfiles thead th:nth-child(4) { width: 10%; } #vfiles thead th:nth-child(5) { width: 20%; }
+#vfiles tbody :is(th, td) { height: 38px; padding: 0 8px; border-bottom: 1px solid var(--fline); text-align: left; font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#vfiles .rw { display: flex; align-items: center; gap: 8px; width: 100%; height: 38px; padding: 0; border: 0; background: transparent; color: var(--text); text-align: left; }
+#vfiles .rw:hover:not(:disabled) { background: var(--hover); }
+#vfiles .rw:disabled { cursor: default; }
+#vfiles .rw > svg { flex: none; color: var(--dim); } #vfiles .rw[aria-expanded="true"] > svg { color: var(--text); }
+#vfiles .rw .nochev { flex: none; width: 10px; }   /* a line with nothing to open: its name stands where the others' do */
+#vfiles .rw .rn { flex: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
+#vfiles tr.shut .rw .rn { color: var(--mid); }   /* a closed row: it is left out of the film, its pictures are still there */
+#vfiles .rw small { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--dim); font-size: 12px; }
+#vfiles .fbys { display: flex; align-items: center; gap: 14px; min-width: 0; }
+#vfiles .fby { display: flex; align-items: center; gap: 8px; flex: 0 1 auto; min-width: 0; } #vfiles .fby svg { flex: none; color: var(--mid); } #vfiles .fby > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#vfiles .fdim, #vfiles .fch { color: var(--mid); } #vfiles .fch { font-variant-numeric: tabular-nums; }
+#vfiles .fwhere { display: flex; align-items: center; gap: 8px; color: var(--mid); } #vfiles .fwhere > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; direction: rtl; }   /* too long: the start is cut, the folder itself stays */
+#vfiles .fwhere .ic { width: 34px; height: 28px; border-radius: 4px; color: var(--mid); } #vfiles .fwhere .ic:hover:not(:disabled) { background: var(--hover); color: var(--text); }
+#vfiles .fwhere .ic:disabled { opacity: .35; cursor: default; }
+#vfiles tr.fsub :is(th, td) { height: 30px; font-size: 12.5px; color: var(--mid); user-select: text; -webkit-user-select: text; }
+#vfiles tr.fsub th { padding-left: 34px; }
+#vfiles tr.fsub th svg { margin-right: 6px; color: var(--dim); vertical-align: -2px; }
+#vfiles tr.fsub th small { margin-left: 8px; color: var(--dim); font-size: 12px; }
+#vfiles .fmore { margin-top: 14px; }
+html.b7 #vfiles .fpanel { border-radius: 0; box-shadow: none; border-top: var(--th) solid var(--rule); border-bottom: var(--th) solid var(--rule); }
+html.b7 #vfiles button.lnk { border: 0; border-top: var(--th) solid var(--rule); border-bottom: var(--th) solid var(--rule); border-radius: 0; }
+html.b7 #vfiles button.lnk:hover { background: var(--hover); }
+html.b7 #vfiles .fwhere .ic { border-radius: 0; }
+html.web #tabs .tab[data-v="files"] { display: none !important; }   /* a film in the browser has no folders: the view is for the board on a computer */
 .pop .own { display: flex; align-items: center; gap: 2px; }
 .pop .own > button.txt { flex: 1; min-width: 0; }
 .pop .own > button.del { flex: none; height: 26px; min-width: 26px; padding: 0 8px; border: 0; border-radius: 999px; background: transparent; color: var(--dim); font-size: 12px; }
@@ -602,7 +806,7 @@ html.b7 #vbar, html.b7 #vbar i { border-radius: 0; }
    sketch and result stand between two thick lines, the tools are plain squares, and there are no upright lines. */
 html.b7 .vdiv, html.b7 #mid, html.b7 #mid .cap { background: none; }   /* the windows still resize where the lines were */
 html.b7 .vdiv span { opacity: 0; }
-html.b7 .view, html.b7 .corner .ic, html.b7 #tools .ic, html.b7 #tools .ring, html.b7 #sw button, html.b7 #chips i, html.b7 #desc input, html.b7 #desc textarea, html.b7 #descb { border-radius: 0; }
+html.b7 .view, html.b7 .corner .ic, html.b7 #tools .ic, html.b7 #tools .ring, html.b7 #sw button, html.b7 #chips i, html.b7 #desc input, html.b7 #desc textarea, html.b7 :is(#descb, #dwords) { border-radius: 0; }
 html.b7 #work .whead { position: relative; }
 html.b7 #work .whead:has(~ .view:not([hidden]))::before, html.b7 #work .whead:has(~ .view:not([hidden]))::after { content: ""; position: absolute; left: 0; right: 0; pointer-events: none; }
 html.b7 #work .whead:has(~ .view:not([hidden]))::before { bottom: -6px; border-top: var(--rth) solid var(--rule); }   /* the line above the picture, with 2 px of air as in a row: the picture begins 8 px under its head */
@@ -736,6 +940,7 @@ html.phone #mid { position: relative; z-index: 2; flex-direction: row; justify-c
 html.phone #mid button { pointer-events: auto; }
 html.phone #mid > div { position: relative; flex: none; flex-direction: row; gap: 0; height: calc(34px + var(--th, 0px)); margin-top: calc(10px - var(--th, 0px)); }   /* 10 px: the room above the sketch's head. In the lines look they stand up into it, as the tabs do */
 html.phone #mid > div:has(#live) { order: 2; padding: 0 14px 0 32px; }
+html.phone #mid > div:has(#see) { display: none; }   /* Describe has no room here, and is off (seeOn in js/live.js) */
 html.phone #mid .ring { height: 100%; }
 html.phone #mid #live { position: absolute; inset: 0; width: auto; justify-content: flex-start; padding-left: 12px; border-radius: 999px; }
 html.phone.b7 #mid #live { border-radius: 0; }
@@ -747,7 +952,7 @@ html.phone #work > section#wdraw { flex-direction: column; align-items: stretch;
 html.phone #dmain { flex: none; }
 html.phone #dmain > .whead { flex-wrap: wrap; height: auto; min-height: 34px; row-gap: 6px; }
 html.phone #work #dnote { order: 9; flex: 0 0 100%; margin-top: 0; white-space: normal; }   /* what there is to say about the sheet: on a line of its own under the bar */
-html.phone #dnote:empty { display: none; }
+html.phone :is(#dnote:empty, #dline) { display: none; }
 html.phone #desc :is(input, textarea), html.phone .pop :is(input[type=text], input[type=number], textarea, select) { font-size: 16px; }   /* smaller, and an iPhone zooms the page in as soon as one is tapped */
 html.phone #tools { order: 2; flex-direction: row; flex-wrap: wrap; gap: 6px 4px; padding: 0 8px; }
 html.phone #tools .ic, html.phone #tools .ring { width: 40px; height: 40px; }

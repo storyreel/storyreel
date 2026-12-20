@@ -284,7 +284,7 @@ async function engLook(no) {
   if (no !== engNo) return;                // asked before the switch: its answer is old
   if (engFirst) { engFirst = false; if (s.cloud && !live) return void useCloud(false); }   // the board opens with Live off, so a cloud left on from last time goes off
   engKnown = true; if (s.open_as) openAs = s.open_as;
-  const was = engRun; engRun = !!s.running; cloud = !!s.cloud; canCloud = !!s.can_cloud;
+  const was = engRun; engRun = !!s.running; cloud = !!s.cloud; canCloud = !!s.can_cloud; seeReady(!!s.sees);
   if (engRun && engWait > 0) { engWait = 0; if (!was) say("ComfyUI is running."); } if (!engRun && engWait < 0) engWait = 0;
   engMem = s.total ? s.used / s.total : 0; drawTime = s.time ? { ...s.time, at: Date.now() } : null; cloudKey = s.key || ""; cloudBuy = s.buy || "";
   engInfo = s.total ? "Graphics memory in use, by every program: " + gb(s.used) + " of " + gb(s.total) + " GB" : "";
@@ -428,8 +428,12 @@ addEventListener("message", e => {         // the cloud's page in the Drawing ti
 const FOLDER = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.5V18a1.5 1.5 0 0 0 1.5 1.5h15A1.5 1.5 0 0 0 21 18V9a1.5 1.5 0 0 0-1.5-1.5H12l-2-2.5H4.5A1.5 1.5 0 0 0 3 6.5z"></path></svg>';
 const UNTITLED = "Untitled film";          // what the board's server calls a film without a name (board_server.py); a second one is "Untitled film 2"
 async function openProjects(must) {        // must: no film is open, so the window stays until one is chosen
-  if ($("picker")) return;
+  if ($("picker") || $("fwin")) return;
   let st; try { st = await (await fetch("/api/project")).json(); } catch (e) { return say("The board's server did not answer.", "err"); }
+  if (typeof openFiles === "function" && "home" in st) {   // the window built like the computer's own file window (js/files.js). A server from before it cannot list a folder's films (it can still be running when the board's files were renewed): with such a one the window from before shows, below
+    let first = null; try { first = await post("/api/films", { path: "" }); } catch (e) {}
+    if (first && first.items) return openFiles(st, first, must);
+  }
   closePop();
   const veil = el("div"), w = el("div", "pop"), head = el("div", "th"), err = el("div", "dimtxt err");
   veil.id = "veil"; w.id = "picker"; w.setAttribute("role", "dialog"); w.setAttribute("aria-modal", "true"); w.setAttribute("aria-label", "Films"); if (must) w.dataset.must = "1";
@@ -540,7 +544,8 @@ $("proj").onclick = () => openProjects(false);
 
 /* ---------- keys ---------- */
 addEventListener("keydown", e => {
-  if (e.key === "F1") { e.preventDefault(); if (!e.repeat && !$("picker")) pop($("keysb"), keyCard); return; }   // the keys card, in every view; the browser's own help stays shut
+  if (e.key === "F1") { e.preventDefault(); if (!e.repeat && !$("picker") && !$("fwin")) pop($("keysb"), keyCard); return; }   // the keys card, in every view; the browser's own help stays shut
+  if ($("fwin")) return;                   // the Open and Save as window has its own keys (js/files.js): the board's keys wait
   if ($("picker")) { if (e.key === "Escape" && !$("picker").dataset.must) closeProjects(); return; }   // the projects window: the board's keys wait
   if (timeWin) { if (e.key === "Escape") closeTime(); return; }   // the Drawing time window: the board's keys wait too
   if (e.key === "Escape" && placer && !popEl) { closePlacer(); return; }   // the window that asks where a figure goes
@@ -584,7 +589,7 @@ addEventListener("beforeunload", () => { flushPad(); });
     if (j.no_project) { say("No film is open yet."); openProjects(true); } else say(j.error || "Could not open the board.", "err");
     return;
   }
-  board = j.board; root = j.root || ""; norm(); files = j.files; looks = j.looks || {}; tracks = j.tracks || []; $("projname").textContent = j.project;
+  board = j.board; root = j.root || ""; norm(); files = j.files; looks = j.looks || {}; tracks = j.tracks || []; $("projname").textContent = j.project; versions = j.versions || null; verUI();   // the film's versions, if it has more than one (js/filmversions.js)
   canRender = !!j.renders; rfolders = j.folders || []; setRenders(j.renders);
   setInterval(() => { if (!document.hidden && view === "board") lookRenders(); }, 4000);   // what the render rows show is saved by other programs: look again now and then, and when you come back to the board
   addEventListener("focus", () => lookRenders()); document.addEventListener("visibilitychange", () => { if (!document.hidden) lookRenders(); });

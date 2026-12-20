@@ -184,9 +184,9 @@ $("vscript").addEventListener("focusin", e => {
 phoneScript();
 
 PHONE.addEventListener("change", () => {  // the window became narrow, or wide again
-  document.documentElement.classList.toggle("phone", PHONE.matches);
+  document.documentElement.classList.toggle("phone", PHONE.matches); if (board) { guessShow(); seeSoon(); }   // Describe is for the wide board
   if (PHONE.matches) phoneView(); else if (pview) { pview = false; if (viewLen === 8) viewLen = 0; }   // the eight seconds come and go with the phone's layout
   showResult(); pstripAt = ""; phoneTop();   // the Result's line says how its picture is kept: by a button here, by dragging on a computer. The strip finds its place anew, and the top bar names the film or the frame
-  if (PHONE.matches && view === "music") showView("board"); else phoneFit();   // the Music view is not on a phone
+  if (PHONE.matches && (view === "music" || view === "files" || view === "compare")) showView("board"); else phoneFit();   // the Music view, the Files view and two versions side by side are not on a phone
 });
 phoneMark();
