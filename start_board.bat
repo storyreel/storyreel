@@ -42,6 +42,10 @@ rem The board opens in a window of its own (Edge without tabs and address bar). 
 set "EDGE="
 reg query "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\msedge.exe" >nul 2>nul && set "EDGE=1"
 reg query "HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\msedge.exe" >nul 2>nul && set "EDGE=1"
+rem A tool such as MSEdgeRedirect can run in place of Edge and silently drop local addresses. Then: the usual browser.
+reg query "HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\msedge.exe" /s /v Debugger >nul 2>nul && set "EDGE="
+rem The board's Colours menu has the choice "Browser tab": then the usual browser too.
+if exist "%HERE%board_settings.json" findstr /r /c:"\"open_as\": *\"tab\"" "%HERE%board_settings.json" >nul 2>nul && set "EDGE="
 if defined EDGE (start "" msedge --app=http://127.0.0.1:8190) else start "" http://127.0.0.1:8190
 exit /b 0
 

@@ -239,7 +239,7 @@ def upload(png, name="board_scribble.png"):
 
 # ---------- setup ----------
 def settings():
-    s = {"comfy_dir": "", "project": ""}
+    s = {"comfy_dir": "", "project": "", "open_as": ""}
     recent = []
     try:
         with open(SETTINGS, encoding="utf-8") as f:
@@ -269,6 +269,16 @@ def write_settings(s):
         s["comfy_dir"] = rel
     with open(SETTINGS, "w", encoding="utf-8") as f:
         json.dump(s, f, indent=1)
+
+
+def open_as(choice=None):
+    """How start_board.bat opens the board: "window" (a window of its own, made by Edge) or "tab" (a tab in the usual
+    browser). The board's Colours menu sets it (js/app.js); the start file reads it from board_settings.json."""
+    s = settings()
+    if choice is not None:
+        s["open_as"] = "tab" if choice == "tab" else "window"
+        write_settings(s)
+    return "tab" if s["open_as"] == "tab" else "window"
 
 
 def comfy_files(d):
@@ -2220,7 +2230,7 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/project":
                 return self.reply(200, project_state())
             if path == "/api/status":
-                return self.reply(200, board_status())
+                return self.reply(200, dict(board_status(), open_as=open_as()))
             if path == "/api/inflight":
                 return self.reply(200, {"open": inflight()})
             if ROOT is None:                 # everything below needs an open project
@@ -2258,6 +2268,8 @@ class Handler(BaseHTTPRequestHandler):
                     INSTALL["error"] = ""
                     write_settings(s)
                 return self.reply(200, setup_state())
+            if self.path == "/api/open_as":
+                return self.reply(200, {"open_as": open_as(str(json.loads(raw).get("open_as", "")))})
             if self.path == "/api/install":
                 return self.reply(200, install(json.loads(raw)))
             if self.path == "/api/install_stop":

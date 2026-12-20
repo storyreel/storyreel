@@ -83,7 +83,27 @@ $("colb").onclick = () => pop($("colb"), p => {
     b.onclick = () => { setStyle(k); for (const n of p.querySelectorAll("[data-st]")) n.setAttribute("aria-pressed", String(n === b)); };
     p.append(b);
   }
+  if (!openAs) return;                     // only a board started on this computer has a start file that follows the choice
+  p.append(el("div", "rule"));
+  for (const [k, name, d] of OPENS) {
+    const b = el("button", "txt"); b.dataset.op = k; b.setAttribute("aria-pressed", String(k === openAs)); b.title = "How the board opens at its next start";
+    b.innerHTML = '<svg class="lk" viewBox="0 0 30 14" fill="none" stroke="currentColor" aria-hidden="true">' + d + '</svg>'; b.append(name);
+    b.onclick = async () => { if (await setOpenAs(k)) for (const n of p.querySelectorAll("[data-op]")) n.setAttribute("aria-pressed", String(n === b)); };
+    p.append(b);
+  }
 });
+/* How the board opens at its next start, in the same menu: in a window of its own (Edge makes it) or as a tab in the
+   usual browser. The server keeps the choice in board_settings.json, where start_board.bat reads it. */
+const OPENS = [["window", "Own window", '<rect x="5" y="1" width="20" height="12" stroke-width="1.5"></rect><path d="M5 5h20" stroke-width="1.5"></path>'],
+  ["tab", "Browser tab", '<path d="M1 13h5V2h12v11h11" stroke-width="1.5"></path>']];
+let openAs = "";                           // "window" or "tab"; empty until the server says it, and for good on a board without a start file
+async function setOpenAs(k) {
+  let j; try { j = await post("/api/open_as", { open_as: k }); } catch (e) { j = { error: "The board's server did not answer." }; }
+  if (!j.open_as) return say(j.error || "The board's server is an older one. Close the board and start it again.", "err"), false;
+  openAs = j.open_as;
+  say(openAs === "tab" ? "From its next start, the board opens as a tab in your usual browser." : "From its next start, the board opens in a window of its own.");
+  return true;
+}
 /* The board's style, in the same menu: lines (html.b7, see "The lines look" in the style sheet) or round. The choice is
    kept in this browser as b2Look and applied in the head, before anything is drawn. */
 const STYLES = [["lines", "Lines", '<path d="M1 2h28M1 12h28" stroke-width="2"></path><path d="M11 7h8" stroke-width="3"></path>'],
@@ -263,7 +283,7 @@ async function engLook(no) {
   let s; try { s = await (await fetch("/api/status?n=" + no, { cache: "no-store" })).json(); } catch (e) { return; }   // an address of its own after a switch: a browser holds a second question to the same address until the first is answered
   if (no !== engNo) return;                // asked before the switch: its answer is old
   if (engFirst) { engFirst = false; if (s.cloud && !live) return void useCloud(false); }   // the board opens with Live off, so a cloud left on from last time goes off
-  engKnown = true;
+  engKnown = true; if (s.open_as) openAs = s.open_as;
   const was = engRun; engRun = !!s.running; cloud = !!s.cloud; canCloud = !!s.can_cloud;
   if (engRun && engWait > 0) { engWait = 0; if (!was) say("ComfyUI is running."); } if (!engRun && engWait < 0) engWait = 0;
   engMem = s.total ? s.used / s.total : 0; drawTime = s.time ? { ...s.time, at: Date.now() } : null; cloudKey = s.key || ""; cloudBuy = s.buy || "";
